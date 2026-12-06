@@ -142,6 +142,24 @@ class MainActivity : FlutterActivity() {
                     val limit = call.argument<Int>("limit") ?: 200
                     result.success(listContacts(limit))
                 }
+                "upsertContact" -> {
+                    val id = (call.argument<Any>("contactId") as? Number)?.toLong() ?: -1L
+                    val name = call.argument<String>("name") ?: ""
+                    val number = call.argument<String>("number") ?: ""
+                    if (name.isEmpty() && number.isEmpty()) {
+                        result.error("bad_arg", "empty name and number", null)
+                    } else {
+                        result.success(upsertContact(id, name, number))
+                    }
+                }
+                "deleteContact" -> {
+                    val id = (call.argument<Any>("contactId") as? Number)?.toLong() ?: -1L
+                    if (id < 0) {
+                        result.error("bad_arg", "invalid contactId", null)
+                    } else {
+                        result.success(deleteContact(id))
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -205,6 +223,7 @@ class MainActivity : FlutterActivity() {
         // 1) 聚合通讯录
         try {
             val proj = arrayOf(
+                android.provider.ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
                 android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
                 android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
             )
@@ -214,11 +233,12 @@ class MainActivity : FlutterActivity() {
                 android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC",
             )?.use { c ->
                 while (c.moveToNext() && out.size < limit) {
-                    val name = c.getString(0) ?: ""
-                    val number = c.getString(1) ?: ""
+                    val id = c.getLong(0)
+                    val name = c.getString(1) ?: ""
+                    val number = c.getString(2) ?: ""
                     val key = number.filter { it.isDigit() }
                     if (key.isNotEmpty() && seen.add(key)) {
-                        out.add(mapOf("name" to name, "number" to number))
+                        out.add(mapOf("id" to id, "name" to name, "number" to number))
                     }
                 }
             }
@@ -242,6 +262,113 @@ class MainActivity : FlutterActivity() {
             }
         } catch (_: Exception) {}
         return out
+    }
+
+    // 新增/修改联系人：需 WRITE_CONTACTS。contactId<0=新增，>=0=改该联系人(改 name + 首个 phone)。
+    // 返回 {ok, id}。
+    private fun upsertContact(contactId: Long, name: String, number: String): Map<String, Any> {
+        try {
+            val ops = ArrayList<android.content.ContentProviderOperation>()
+            if (contactId < 0) {
+                val raw = android.content.ContentProviderOperation.newInsert(
+                    android.provider.ContactsContract.RawContacts.CONTENT_URI
+                ).withValue(android.provider.ContactsContract.RawContacts.ACCOUNT_TYPE, null)
+                    .withValue(android.provider.ContactsContract.RawContacts.ACCOUNT_NAME, null).build()
+                ops.add(raw)
+                ops.add(
+                    android.content.ContentProviderOperation.newInsert(
+                        android.provider.ContactsContract.Data.CONTENT_URI
+                    ).withValueBackReference(android.provider.ContactsContract.Data.RAW_CONTACT_ID, 0)
+                        .withValue(android.provider.ContactsContract.Data.MIMETYPE,
+                            android.provider.ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
+                        .withValue(android.provider.ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, name).build()
+                )
+                ops.add(
+                    android.content.ContentProviderOperation.newInsert(
+                        android.provider.ContactsContract.Data.CONTENT_URI
+                    ).withValueBackReference(android.provider.ContactsContract.Data.RAW_CONTACT_ID, 0)
+                        .withValue(android.provider.ContactsContract.Data.MIMETYPE,
+                            android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
+                        .withValue(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER, number)
+                        .withValue(android.provider.ContactsContract.CommonDataKinds.Phone.TYPE,
+                            android.provider.ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE).build()
+                )
+                val res = contentResolver.applyBatch(android.provider.ContactsContract.AUTHORITY, ops)
+                val id = res[0].uri?.lastPathSegment?.toLongOrNull() ?: -1L
+                return mapOf("ok" to true, "id" to id)
+            } else {
+                // 改 name：更新 StructuredName 行
+                contentResolver.update(
+                    android.provider.ContactsContract.Data.CONTENT_URI,
+                    android.content.ContentValues().apply {
+                        put(android.provider.ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, name)
+                    },
+                    "${android.provider.ContactsContract.Data.CONTACT_ID} = ? AND ${android.provider.ContactsContract.Data.MIMETYPE} = ?",
+                    arrayOf(contactId.toString(), android.provider.ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE),
+                )
+                // 改首个 phone：先查该联系人第一个 phone 的 _id 再更新
+                var phoneRowId: Long? = null
+                contentResolver.query(
+                    android.provider.ContactsContract.Data.CONTENT_URI,
+                    arrayOf(android.provider.ContactsContract.Data._ID),
+                    "${android.provider.ContactsContract.Data.CONTACT_ID} = ? AND ${android.provider.ContactsContract.Data.MIMETYPE} = ?",
+                    arrayOf(contactId.toString(), android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE),
+                    null,
+                )?.use { c -> if (c.moveToFirst()) phoneRowId = c.getLong(0) }
+                if (phoneRowId != null) {
+                    contentResolver.update(
+                        android.provider.ContactsContract.Data.CONTENT_URI,
+                        android.content.ContentValues().apply {
+                            put(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER, number)
+                        },
+                        "${android.provider.ContactsContract.Data._ID} = ?",
+                        arrayOf(phoneRowId.toString()),
+                    )
+                } else {
+                    // 无 phone 行则新增一条
+                    val ops = ArrayList<android.content.ContentProviderOperation>()
+                    ops.add(
+                        android.content.ContentProviderOperation.newInsert(
+                            android.provider.ContactsContract.Data.CONTENT_URI
+                        ).withValue(android.provider.ContactsContract.Data.RAW_CONTACT_ID, rawIdOf(contactId))
+                            .withValue(android.provider.ContactsContract.Data.MIMETYPE,
+                                android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
+                            .withValue(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER, number)
+                            .withValue(android.provider.ContactsContract.CommonDataKinds.Phone.TYPE,
+                                android.provider.ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE).build()
+                    )
+                    contentResolver.applyBatch(android.provider.ContactsContract.AUTHORITY, ops)
+                }
+                return mapOf("ok" to true, "id" to contactId)
+            }
+        } catch (e: Exception) {
+            return mapOf("ok" to false, "error" to (e.message ?: "upsert_failed"))
+        }
+    }
+
+    private fun rawIdOf(contactId: Long): Long {
+        var rawId = -1L
+        contentResolver.query(
+            android.provider.ContactsContract.RawContacts.CONTENT_URI,
+            arrayOf(android.provider.ContactsContract.RawContacts._ID),
+            "${android.provider.ContactsContract.RawContacts.CONTACT_ID} = ?",
+            arrayOf(contactId.toString()), null,
+        )?.use { c -> if (c.moveToFirst()) rawId = c.getLong(0) }
+        return rawId
+    }
+
+    // 删除联系人：需 WRITE_CONTACTS。按 contactId 删。
+    private fun deleteContact(contactId: Long): Map<String, Any> {
+        return try {
+            val n = contentResolver.delete(
+                android.provider.ContactsContract.Contacts.CONTENT_URI,
+                "${android.provider.ContactsContract.Contacts._ID} = ?",
+                arrayOf(contactId.toString()),
+            )
+            mapOf("ok" to (n > 0), "deleted" to n)
+        } catch (e: Exception) {
+            mapOf("ok" to false, "error" to (e.message ?: "delete_failed"))
+        }
     }
 
     // 本机 SIM 卡列表（双卡选哪张）：返回 [{id, label}]。需 READ_PHONE_STATE。

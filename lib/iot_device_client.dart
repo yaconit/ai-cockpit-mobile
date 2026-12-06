@@ -37,7 +37,7 @@ class IotDeviceClient {
     required this.port,
     required this.deviceId,
     required this.token,
-    this.caps = const ['volume', 'state', 'think', 'send_sms', 'dial', 'list_sms', 'phone_control', 'contacts'],
+    this.caps = const ['volume', 'state', 'think', 'send_sms', 'dial', 'list_sms', 'phone_control', 'contacts', 'contacts_write'],
     this.onAuthFail,
     List<ChatItem>? sharedChatItems,
   }) : chatItems = sharedChatItems ?? <ChatItem>[];

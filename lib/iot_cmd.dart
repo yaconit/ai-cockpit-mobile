@@ -86,6 +86,41 @@ extension IotCmd on IotDeviceClient {
         }
         break;
       }
+      case 'upsert_contact': {
+        final name = (args['name'] as String?)?.trim() ?? '';
+        final number = (args['number'] as String?)?.trim() ?? '';
+        final cid = (args['contactId'] as num?)?.toInt() ?? -1;
+        if (name.isEmpty && number.isEmpty) {
+          ok = false; detail = 'empty name and number';
+        } else {
+          try {
+            final ch = const MethodChannel('com.cockpit/cockpit/sim');
+            final res = await ch.invokeMethod<Map<dynamic, dynamic>>(
+                'upsertContact', {'contactId': cid, 'name': name, 'number': number});
+            detail = res ?? const {};
+            ok = (res?['ok'] as bool?) ?? false;
+          } catch (e) {
+            ok = false; detail = 'upsert_contact_failed: $e';
+          }
+        }
+        break;
+      }
+      case 'delete_contact': {
+        final cid = (args['contactId'] as num?)?.toInt() ?? -1;
+        if (cid < 0) {
+          ok = false; detail = 'invalid contactId';
+        } else {
+          try {
+            final ch = const MethodChannel('com.cockpit/cockpit/sim');
+            final res = await ch.invokeMethod<Map<dynamic, dynamic>>('deleteContact', {'contactId': cid});
+            detail = res ?? const {};
+            ok = (res?['ok'] as bool?) ?? false;
+          } catch (e) {
+            ok = false; detail = 'delete_contact_failed: $e';
+          }
+        }
+        break;
+      }
       case 'phone_dump': {
         try {
           final ch = const MethodChannel('com.cockpit/cockpit/phone');
