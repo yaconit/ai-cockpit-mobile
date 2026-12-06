@@ -22,6 +22,7 @@ import 'tunnel_session.dart';
 import 'tunnel_pair_page.dart';
 import 'device_bubbles.dart';
 import 'chat_area.dart';
+import 'theme_colors.dart';
 import 'theme_mode.dart';
 
 part 'main_menu.dart';
@@ -580,7 +581,7 @@ class DevicePageState extends State<DevicePage>
   Widget build(BuildContext context) {
     final online = _state == ConnState.online;
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F5FB),
+      backgroundColor: ThemePalette.of(context).scaffoldBg,
       appBar: AppBar(
         backgroundColor: kSeed,
         foregroundColor: Colors.white,
@@ -625,7 +626,7 @@ class DevicePageState extends State<DevicePage>
               Icon(Icons.link_off, size: 64, color: Colors.grey.shade400),
             const SizedBox(height: 16),
             Text(connecting ? '正在连接网关…' : '连接网关失败',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF1F2937))),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: ThemePalette.of(context).text)),
             const SizedBox(height: 8),
             Text(connecting ? '请稍候' : '请检查网关是否在线',
                 style: TextStyle(fontSize: 13, color: Colors.grey.shade500)),

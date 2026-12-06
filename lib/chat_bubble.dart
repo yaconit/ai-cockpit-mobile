@@ -9,6 +9,7 @@ import 'image_preview.dart';
 import 'md_media.dart';
 import 'md_table_fix.dart';
 import 'md_builders.dart';
+import 'theme_colors.dart';
 import 'top_toast.dart';
 
 /// 单条聊天气泡渲染（从 device_bubbles.dart 拆出，渲染行为不变）。
@@ -43,16 +44,17 @@ class ChatBubble extends StatelessWidget {
       final user = item.isUser;
       // 正在播报的气泡（highlight != -1）= 正在发言：白底 + 左侧 seed 竖条强调，不整框平铺底色。
       final speaking = !user && item.highlight != -1;
+      final pal = ThemePalette.of(context);
       final bubble = Container(
         constraints: const BoxConstraints(maxWidth: 320),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: user ? seed : Colors.white,
+          color: user ? seed : pal.surface,
           borderRadius: BorderRadius.circular(16),
           border: speaking ? Border(left: BorderSide(width: 3, color: seed)) : null,
           boxShadow: [
             BoxShadow(
-              color: speaking ? seed.withValues(alpha: 0.18) : Colors.black.withValues(alpha: 0.05),
+              color: speaking ? seed.withValues(alpha: 0.18) : pal.cardShadow,
               blurRadius: speaking ? 14 : 10,
               offset: const Offset(0, 2),
             ),
@@ -127,9 +129,9 @@ class ChatBubble extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: ThemePalette.of(context).surface,
               borderRadius: BorderRadius.circular(16),
-              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, 2))],
+              boxShadow: [BoxShadow(color: ThemePalette.of(context).cardShadow, blurRadius: 10, offset: const Offset(0, 2))],
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -139,7 +141,7 @@ class ChatBubble extends StatelessWidget {
                   size: 20, color: seed,
                 ),
                 const SizedBox(width: 8),
-                Text(item.paused ? '语音（已暂停）' : '语音', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF1F2937))),
+                Text(item.paused ? '语音（已暂停）' : '语音', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: ThemePalette.of(context).text)),
               ],
             ),
           ),
@@ -155,9 +157,9 @@ class ChatBubble extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 280),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: ThemePalette.of(context).surface,
               borderRadius: BorderRadius.circular(16),
-              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, 2))],
+              boxShadow: [BoxShadow(color: ThemePalette.of(context).cardShadow, blurRadius: 10, offset: const Offset(0, 2))],
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -169,7 +171,7 @@ class ChatBubble extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(item.fileName, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF1F2937)), overflow: TextOverflow.ellipsis),
+                      Text(item.fileName, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ThemePalette.of(context).text), overflow: TextOverflow.ellipsis),
                       const SizedBox(height: 2),
                       const Text('点击复制下载链接', style: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
                     ],
@@ -245,7 +247,7 @@ class ChatBubble extends StatelessWidget {
   }
 
   Widget _bubbleText(ChatItem item, bool user, BuildContext context) {
-    final baseColor = user ? Colors.white : const Color(0xFF1F2937);
+    final baseColor = user ? Colors.white : ThemePalette.of(context).text;
     // 剥正文里的 MEDIA:<本地路径> 行转成媒体/文件卡片（user 气泡也剥：群发图回推 content=MEDIA:）。
     final textLines = <String>[];
     final media = <Widget>[];

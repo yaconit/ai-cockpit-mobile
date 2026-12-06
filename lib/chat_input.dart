@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'theme_colors.dart';
+
 // 微信式模式切换输入栏：左模式切换钮 + 中间(文字模式=输入框 / 语音模式=按住说话大胶囊) + 右拍照(+)。
 // 语音大胶囊(voicePttButton)由 main 传入，复用现有长按录音状态机，本组件只管模式切换与外观。
 class ChatInputBar extends StatefulWidget {
@@ -32,6 +34,7 @@ class ChatInputBarState extends State<ChatInputBar> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = ThemePalette.of(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -41,8 +44,8 @@ class ChatInputBarState extends State<ChatInputBar> {
           child: Container(
             width: 44,
             height: 44,
-            decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFF3F4F6)),
-            child: Icon(_voiceMode ? Icons.keyboard_alt_outlined : Icons.mic, size: 24, color: const Color(0xFF4B5563)),
+            decoration: BoxDecoration(shape: BoxShape.circle, color: pal.chipBg),
+            child: Icon(_voiceMode ? Icons.keyboard_alt_outlined : Icons.mic, size: 24, color: pal.subText),
           ),
         ),
         const SizedBox(width: 10),
@@ -53,7 +56,7 @@ class ChatInputBarState extends State<ChatInputBar> {
                   constraints: const BoxConstraints(minHeight: 44),
                   padding: const EdgeInsets.only(left: 14, right: 4),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF3F4F6),
+                    color: pal.chipBg,
                     borderRadius: BorderRadius.circular(24),
                   ),
                   child: TextField(
@@ -65,13 +68,13 @@ class ChatInputBarState extends State<ChatInputBar> {
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => widget.onSend(),
                     textCapitalization: TextCapitalization.sentences,
-                    style: const TextStyle(fontSize: 15, color: Color(0xFF1F2937)),
+                    style: TextStyle(fontSize: 15, color: pal.text),
                     decoration: InputDecoration(
                       isCollapsed: true,
                       contentPadding: const EdgeInsets.symmetric(vertical: 12),
                       border: InputBorder.none,
                       hintText: widget.compacting ? '正在压缩会话上下文…' : '发消息…',
-                      hintStyle: const TextStyle(fontSize: 15, color: Color(0xFF9CA3AF)),
+                      hintStyle: TextStyle(fontSize: 15, color: pal.hintText),
                     ),
                   ),
                 ),
@@ -82,8 +85,8 @@ class ChatInputBarState extends State<ChatInputBar> {
           child: Container(
             width: 44,
             height: 44,
-            decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFF3F4F6)),
-            child: const Icon(Icons.add, size: 24, color: Color(0xFF6B7280)),
+            decoration: BoxDecoration(shape: BoxShape.circle, color: pal.chipBg),
+            child: Icon(Icons.add, size: 24, color: pal.subText),
           ),
         ),
       ],

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'agent_api.dart';
 import 'agent_status.dart';
+import 'theme_colors.dart';
 
 /// 员工选择底部弹框（带搜索 + 左右两栏：左员工列表、右分组导航）。
 /// 列表过滤掉正在运行(status==running)的员工，当前绑定项豁免（始终显示打勾）。
@@ -180,6 +181,7 @@ class _AgentPickerState extends State<AgentPicker> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = ThemePalette.of(context);
     final groups = _groups();
     final rows = _rows();
 
@@ -201,8 +203,8 @@ class _AgentPickerState extends State<AgentPicker> {
           prefixIcon: const Icon(Icons.search, size: 20),
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(10)), borderSide: BorderSide(color: Color(0xFFE5E7EB))),
-          enabledBorder: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(10)), borderSide: BorderSide(color: Color(0xFFE5E7EB))),
+          border: OutlineInputBorder(borderRadius: const BorderRadius.all(Radius.circular(10)), borderSide: BorderSide(color: pal.border)),
+          enabledBorder: OutlineInputBorder(borderRadius: const BorderRadius.all(Radius.circular(10)), borderSide: BorderSide(color: pal.border)),
           focusedBorder: OutlineInputBorder(borderRadius: const BorderRadius.all(Radius.circular(10)), borderSide: BorderSide(color: widget.seed)),
         ),
       ),
@@ -224,7 +226,7 @@ class _AgentPickerState extends State<AgentPicker> {
                 return Container(
                   alignment: Alignment.centerLeft,
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-                  color: const Color(0xFFF7F7FB),
+                  color: pal.sectionHeaderBg,
                   child: Text(
                     r.label,
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.grey.shade600),
@@ -234,8 +236,8 @@ class _AgentPickerState extends State<AgentPicker> {
               final a = r.agent!;
               final cur = a.id == widget.currentId;
               return Container(
-                decoration: const BoxDecoration(
-                  border: Border(bottom: BorderSide(color: Color(0xFFEEEEEE))),
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: pal.divider)),
                 ),
                 child: ListTile(
                   dense: true,
@@ -264,16 +266,16 @@ class _AgentPickerState extends State<AgentPicker> {
     final groupPane = (groups.length > 1)
         ? Container(
             width: 96,
-            decoration: const BoxDecoration(
-              border: Border(left: BorderSide(color: Color(0xFFE5E7EB))),
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: pal.border)),
             ),
             child: ListView(
               shrinkWrap: true,
               padding: const EdgeInsets.symmetric(vertical: 4),
               children: [
-                _grpTile('全部', _selGrp == null && _activeGrp == null, () => setState(() { _selGrp = null; _activeGrp = null; })),
+                _grpTile(context, '全部', _selGrp == null && _activeGrp == null, () => setState(() { _selGrp = null; _activeGrp = null; })),
                 for (final g in groups)
-                  _grpTile(g, _selGrp == g || (_selGrp == null && _activeGrp == g), () => setState(() => _selGrp = g)),
+                  _grpTile(context, g, _selGrp == g || (_selGrp == null && _activeGrp == g), () => setState(() => _selGrp = g)),
               ],
             ),
           )
@@ -307,10 +309,10 @@ class _AgentPickerState extends State<AgentPicker> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                 child: Text('切换对话员工',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF1F2937))),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: pal.text)),
               ),
               searchField,
               Flexible(child: rowPane),
@@ -322,7 +324,8 @@ class _AgentPickerState extends State<AgentPicker> {
     );
   }
 
-  Widget _grpTile(String label, bool selected, VoidCallback onTap) {
+  Widget _grpTile(BuildContext context, String label, bool selected, VoidCallback onTap) {
+    final pal = ThemePalette.of(context);
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -336,7 +339,7 @@ class _AgentPickerState extends State<AgentPicker> {
           style: TextStyle(
             fontSize: 13,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? widget.seed : const Color(0xFF4B5563),
+            color: selected ? widget.seed : pal.subText,
           ),
         ),
       ),

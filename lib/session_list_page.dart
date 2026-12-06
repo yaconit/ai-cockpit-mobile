@@ -8,6 +8,7 @@ import 'conn_diag.dart';
 import 'device_bubbles.dart';
 import 'list_api.dart';
 import 'main.dart';
+import 'theme_colors.dart';
 
 /// 底部「会话」栏目：当前激活项目下最近的 agent + group 会话混排（对齐 PC 端 sessions 页签）。
 /// 点 agent 会话 → 进员工聊天；点 group 会话 → 进群聊天。
@@ -91,6 +92,7 @@ class SessionListPageState extends State<SessionListPage> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = ThemePalette.of(context);
     return Scaffold(
       appBar: AppBar(
         backgroundColor: kSeed,
@@ -118,12 +120,12 @@ class SessionListPageState extends State<SessionListPage> {
                           if (s.isGroup) {
                             final name = s.title.trim().isEmpty ? '群聊' : s.title.trim();
                             return Container(
-                              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEEEEE)))),
+                              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: pal.divider))),
                               child: ListTile(
                                 dense: true,
                                 visualDensity: const VisualDensity(vertical: -1),
                                 leading: _groupAvatar(GroupInfo(id: s.groupId.toString(), name: name)),
-                                title: Text(name, style: const TextStyle(color: Color(0xFF1F2937))),
+                                title: Text(name, style: TextStyle(color: pal.text)),
                                 onTap: () => widget.onOpenGroup?.call(GroupInfo(id: s.groupId.toString(), name: name)),
                               ),
                             );
@@ -131,12 +133,12 @@ class SessionListPageState extends State<SessionListPage> {
                           final a = _findAgent(s.agentId);
                           if (a == null) return const SizedBox.shrink();
                           return Container(
-                            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEEEEE)))),
+                            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: pal.divider))),
                             child: ListTile(
                               dense: true,
                               visualDensity: const VisualDensity(vertical: -1),
                               leading: buildAgentAvatar(a, 40, kSeed, resolveAvatarUrl(a.avatar, _host, _port)),
-                              title: Text(a.name.isEmpty ? a.id : a.name),
+                              title: Text(a.name.isEmpty ? a.id : a.name, style: TextStyle(color: pal.text)),
                               subtitle: a.roleName.isNotEmpty
                                   ? Text(a.roleName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500))
                                   : null,

@@ -4,6 +4,7 @@ import 'agent_api.dart';
 import 'conn_diag.dart';
 import 'list_api.dart';
 import 'main.dart';
+import 'theme_colors.dart';
 
 /// 首页「项目」标签：项目列表（名称 + 描述 + 状态徽标）。点项目切换当前项目。
 /// 凭证从 SharedPreferences 读（与配网下发同源）。
@@ -91,6 +92,7 @@ class _ProjectListPageState extends State<ProjectListPage> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = ThemePalette.of(context);
     return Scaffold(
       appBar: AppBar(
         backgroundColor: kSeed,
@@ -117,12 +119,12 @@ class _ProjectListPageState extends State<ProjectListPage> {
                           final p = _projects[i];
                           final cur = p.status.trim().toLowerCase() == 'active';
                           return Container(
-                            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEEEEE)))),
+                            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: pal.divider))),
                             child: ListTile(
                               dense: true,
                               visualDensity: const VisualDensity(vertical: -1),
                               leading: _avatar(p),
-                              title: Text(p.name, style: const TextStyle(color: Color(0xFF1F2937))),
+                              title: Text(p.name, style: TextStyle(color: pal.text)),
                               subtitle: p.description.isNotEmpty
                                   ? Text(p.description, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500))
                                   : null,
