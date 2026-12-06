@@ -267,7 +267,7 @@ class _AgentPickerState extends State<AgentPicker> {
         ? Container(
             width: 96,
             decoration: BoxDecoration(
-              border: Border(left: BorderSide(color: pal.border)),
+              border: Border(right: BorderSide(color: pal.border)),
             ),
             child: ListView(
               shrinkWrap: true,
@@ -329,13 +329,14 @@ class _AgentPickerState extends State<AgentPicker> {
     return InkWell(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        padding: const EdgeInsets.fromLTRB(10, 12, 6, 12),
         decoration: BoxDecoration(
           color: selected ? widget.seed.withValues(alpha: 0.08) : null,
-          border: Border(left: BorderSide(width: 3, color: selected ? widget.seed : Colors.transparent)),
+          border: Border(right: BorderSide(width: 3, color: selected ? widget.seed : Colors.transparent)),
         ),
         child: Text(
           label,
+          textAlign: TextAlign.right,
           style: TextStyle(
             fontSize: 13,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
