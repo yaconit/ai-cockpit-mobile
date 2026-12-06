@@ -1,6 +1,6 @@
 part of 'main.dart';
 
-enum _MediaPick { camera, gallery, video }
+enum _MediaPick { camera, gallery }
 
 bool _isVideoPath(String p) {
   final s = p.toLowerCase();
@@ -45,19 +45,18 @@ extension MainPhoto on DevicePageState {
             children: [
               Expanded(child: _mediaAction(ctx, Icons.photo_camera, '拍照', _MediaPick.camera)),
               Expanded(child: _mediaAction(ctx, Icons.photo_library, '从相册选择', _MediaPick.gallery)),
-              Expanded(child: _mediaAction(ctx, Icons.movie_outlined, '选择视频', _MediaPick.video)),
             ],
           ),
         ),
       ),
     );
     if (src == null) return;
-    if (src == _MediaPick.video) { await _pickAndSendVideo(); return; }
     final picker = ImagePicker();
     List<XFile> picked = const [];
     try {
       if (src == _MediaPick.gallery) {
-        picked = await picker.pickMultiImage(imageQuality: 80, maxWidth: 1280);
+        // 相册：一次同时选图片+视频，按后缀分流发送。
+        picked = await picker.pickMultipleMedia();
       } else {
         final x = await picker.pickImage(source: ImageSource.camera, imageQuality: 80, maxWidth: 1280);
         picked = x == null ? const [] : [x];
@@ -68,20 +67,26 @@ extension MainPhoto on DevicePageState {
       picked = await _recoverLostImages(picker);
     }
     if (picked.isEmpty) {
-      if (mounted) _snack('未选择图片（选图未成功）');
+      if (mounted) _snack('未选择媒体（选择未成功）');
       return;
     }
     String? fail;
+    int sent = 0;
     for (final x in picked) {
       // 选图/拍照回前台会触发 resumed→_connect 替换 _client（旧实例已 dispose）。
       // 发送时必须读最新 _client，不能用开头捕获的旧 c（往已 dispose 实例发会抛）。
       final cli = _client ?? c;
-      final r = await cli.sendImage(await x.readAsBytes());
-      if (r != null) fail = r;
+      if (_isVideoPath(x.path)) {
+        final r = await cli.sendVideo(x.path);
+        if (r != null) fail = r; else sent++;
+      } else {
+        final r = await cli.sendImage(await x.readAsBytes());
+        if (r != null) fail = r; else sent++;
+      }
     }
     // 发图触发的重连可能走 client 内部路径连上，changes 流时序不可靠，主动读 _client.state 兜底同步 _state。
     if (mounted) setState(() => _state = _client?.state ?? _state);
-    if (mounted) _snack(fail ?? '已发送 ${picked.length} 张照片');
+    if (mounted) _snack(fail ?? '已发送 $sent 个媒体');
   }
 
   // 选视频 → multipart 上传 /device/upload → 本地加右侧视频气泡（后端落会话/群）。
