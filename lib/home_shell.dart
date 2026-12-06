@@ -61,7 +61,7 @@ class _HomeShellState extends State<HomeShell> {
         if (!didPop) _closeChat();
       },
       child: Scaffold(
-      backgroundColor: const Color(0xFFF4F5FB),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: IndexedStack(
         index: _index,
         children: [
@@ -98,7 +98,7 @@ class _HomeShellState extends State<HomeShell> {
           _index = i;
           if (i == 1) _chatVisible = false; // 回到员工标签默认显示列表
         }),
-        backgroundColor: Colors.white,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         indicatorColor: kSeed.withValues(alpha: 0.12),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: const [

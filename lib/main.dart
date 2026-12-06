@@ -22,25 +22,37 @@ import 'tunnel_session.dart';
 import 'tunnel_pair_page.dart';
 import 'device_bubbles.dart';
 import 'chat_area.dart';
+import 'theme_mode.dart';
 
 part 'main_menu.dart';
 part 'main_pair.dart';
 part 'main_photo.dart';
 
-void main() => runApp(const CockpitMobileApp());
+void main() {
+  initThemeMode();
+  runApp(const CockpitMobileApp());
+}
 
 class CockpitMobileApp extends StatelessWidget {
   const CockpitMobileApp({super.key});
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'AI驾驶舱 移动端',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: kSeed),
-        useMaterial3: true,
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: themeModeNotifier,
+      builder: (_, mode, __) => MaterialApp(
+        title: 'AI驾驶舱 移动端',
+        debugShowCheckedModeBanner: false,
+        themeMode: mode,
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: kSeed),
+          useMaterial3: true,
+        ),
+        darkTheme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: kSeed, brightness: Brightness.dark),
+          useMaterial3: true,
+        ),
+        home: const HomeShell(),
       ),
-      home: const HomeShell(),
     );
   }
 }
