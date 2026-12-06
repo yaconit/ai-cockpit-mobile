@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import 'conn_diag.dart';
 import 'main.dart';
@@ -44,14 +45,46 @@ class SettingsPage extends StatelessWidget {
   }
 }
 
-// 打电话/发短信：绑定关系里无号码字段，号码手填；走系统 tel:/sms:（无需高危权限）。
-class _PhoneSmsTile extends StatelessWidget {
+// 打电话/发短信：选本机 SIM 卡（双卡选哪张）+ 输入目标号码，用选中卡走系统拨号/短信。
+class _PhoneSmsTile extends StatefulWidget {
   const _PhoneSmsTile();
+  @override
+  State<_PhoneSmsTile> createState() => _PhoneSmsTileState();
+}
+
+class _PhoneSmsTileState extends State<_PhoneSmsTile> {
+  static const _sim = MethodChannel('com.cockpit/cockpit/sim');
+  List<Map<String, dynamic>> _sims = [];
+  int? _selSubId;
+  bool _loading = false;
+
+  Future<void> _loadSims() async {
+    setState(() => _loading = true);
+    final st = await Permission.phone.request();
+    if (!st.isGranted) {
+      if (mounted) setState(() => _loading = false);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('未授予读取电话权限，无法列出 SIM 卡')));
+      return;
+    }
+    try {
+      final raw = await _sim.invokeMethod<List<dynamic>>('listSims') ?? const [];
+      final list = raw.cast<Map<dynamic, dynamic>>().map((e) => e.cast<String, dynamic>()).toList();
+      if (mounted) {
+        setState(() {
+          _sims = list;
+          _loading = false;
+          if (_selSubId == null && list.isNotEmpty) _selSubId = (list.first['id'] as num).toInt();
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   Future<String?> _askNumber(BuildContext context, String title) async {
     final ctl = TextEditingController();
     final fg = Theme.of(context).colorScheme.onSurface;
-    final res = await showDialog<String>(
+    return showDialog<String>(
       context: context,
       builder: (_) => AlertDialog(
         title: Text(title, style: TextStyle(color: fg)),
@@ -59,7 +92,7 @@ class _PhoneSmsTile extends StatelessWidget {
           controller: ctl,
           keyboardType: TextInputType.phone,
           autofocus: true,
-          decoration: const InputDecoration(labelText: '号码'),
+          decoration: const InputDecoration(labelText: '目标号码'),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
@@ -67,41 +100,75 @@ class _PhoneSmsTile extends StatelessWidget {
         ],
       ),
     );
-    return res;
   }
 
-  Future<void> _launch(BuildContext context, Uri uri, String failMsg) async {
-    final can = await canLaunchUrl(uri).catchError((_) => false);
-    final ok = can && await launchUrl(uri, mode: LaunchMode.externalApplication).catchError((_) => false);
-    if (!ok && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failMsg)));
+  Future<void> _act(String method, String title) async {
+    if (_selSubId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请先选择 SIM 卡')));
+      return;
     }
+    final n = await _askNumber(context, title);
+    if (n == null || n.isEmpty || !mounted) return;
+    try {
+      await _sim.invokeMethod(method, {'number': n, 'subId': _selSubId});
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$title 失败')));
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSims();
   }
 
   @override
   Widget build(BuildContext context) {
     final fg = Theme.of(context).colorScheme.onSurface;
+    final simLabel = _sims.isEmpty
+        ? (_loading ? '读取 SIM 卡中…' : '未检测到 SIM 卡')
+        : (_sims.firstWhere((s) => (s['id'] as num).toInt() == _selSubId, orElse: () => _sims.first)['label'] ?? '');
     return Column(
       children: [
         ListTile(
+          leading: const Icon(Icons.sim_card_outlined, color: kSeed),
+          title: Text('当前号码', style: TextStyle(fontSize: 15, color: fg)),
+          subtitle: Text(simLabel, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+          onTap: () async {
+            if (_sims.isEmpty) { await _loadSims(); if (!mounted) return; }
+            if (_sims.isEmpty) return;
+            final picked = await showDialog<int>(
+              context: context,
+              builder: (_) => AlertDialog(
+                title: const Text('选择 SIM 卡'),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final s in _sims)
+                      RadioListTile<int>(
+                        value: (s['id'] as num).toInt(),
+                        groupValue: _selSubId,
+                        title: Text(s['label'] ?? ''),
+                        onChanged: (v) => Navigator.pop(context, v),
+                      ),
+                  ],
+                ),
+              ),
+            );
+            if (picked != null && mounted) setState(() => _selSubId = picked);
+          },
+        ),
+        ListTile(
           leading: const Icon(Icons.call, color: kSeed),
           title: Text('打电话', style: TextStyle(fontSize: 15, color: fg)),
-          subtitle: const Text('拨号', style: TextStyle(fontSize: 12, color: Colors.grey)),
-          onTap: () async {
-            final n = await _askNumber(context, '打电话');
-            if (n == null || n.isEmpty || !context.mounted) return;
-            await _launch(context, Uri.parse('tel:$n'), '无法拨号');
-          },
+          subtitle: const Text('用当前号码拨出', style: TextStyle(fontSize: 12, color: Colors.grey)),
+          onTap: () => _act('dialWithSim', '打电话'),
         ),
         ListTile(
           leading: const Icon(Icons.sms_outlined, color: kSeed),
           title: Text('发短信', style: TextStyle(fontSize: 15, color: fg)),
-          subtitle: const Text('短信', style: TextStyle(fontSize: 12, color: Colors.grey)),
-          onTap: () async {
-            final n = await _askNumber(context, '发短信');
-            if (n == null || n.isEmpty || !context.mounted) return;
-            await _launch(context, Uri.parse('sms:$n'), '无法发短信');
-          },
+          subtitle: const Text('用当前号码发出', style: TextStyle(fontSize: 12, color: Colors.grey)),
+          onTap: () => _act('smsWithSim', '发短信'),
         ),
       ],
     );

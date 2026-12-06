@@ -3,6 +3,8 @@ package com.cockpit.cockpit_mobile
 import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
+import android.telephony.SubscriptionInfo
+import android.telephony.SubscriptionManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -83,6 +85,62 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SIM_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "listSims" -> result.success(listSims())
+                "dialWithSim" -> {
+                    val number = call.argument<String>("number") ?: ""
+                    val subId = call.argument<Int>("subId") ?: -1
+                    if (number.isEmpty()) {
+                        result.error("bad_arg", "empty number", null)
+                    } else {
+                        try {
+                            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            if (subId >= 0) intent.putExtra("android.telephony.extra.SUBSCRIPTION_ID", subId)
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("dial_failed", e.message, null)
+                        }
+                    }
+                }
+                "smsWithSim" -> {
+                    val number = call.argument<String>("number") ?: ""
+                    val subId = call.argument<Int>("subId") ?: -1
+                    if (number.isEmpty()) {
+                        result.error("bad_arg", "empty number", null)
+                    } else {
+                        try {
+                            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$number"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            if (subId >= 0) intent.putExtra("android.telephony.extra.SUBSCRIPTION_ID", subId)
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("sms_failed", e.message, null)
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    // 本机 SIM 卡列表（双卡选哪张）：返回 [{id, label}]。需 READ_PHONE_STATE。
+    private fun listSims(): List<Map<String, Any>> {
+        val out = ArrayList<Map<String, Any>>()
+        try {
+            val sm = getSystemService(SubscriptionManager::class.java) ?: return out
+            val infos: List<SubscriptionInfo>? = sm.activeSubscriptionInfoList
+            infos?.forEach { info ->
+                val name = info.displayName?.toString()?.takeIf { it.isNotEmpty() }
+                    ?: "卡 ${info.simSlotIndex + 1}"
+                out.add(mapOf("id" to info.subscriptionId, "label" to name))
+            }
+        } catch (_: Exception) {}
+        return out
     }
 
     // 授权流程：需要 VPN 权限则弹授权，否则直接起 service。
@@ -158,6 +216,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         const val CHANNEL = "com.cockpit/cockpit/tsnet"
+        private const val SIM_CHANNEL = "com.cockpit/cockpit/sim"
         private const val VPN_REQ = 0x5c01
     }
 }
