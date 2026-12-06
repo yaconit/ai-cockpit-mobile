@@ -38,11 +38,11 @@ extension MainMenu on DevicePageState {
       bg = const Color(0xFFF97316);
       fg = Colors.white;
     } else if (continuous) {
-      label = '连续对话中 点击退出';
+      label = '连续对话中点击退出';
       bg = kSeed;
       fg = Colors.white;
     } else {
-      label = '点击连续对话 或按住说话';
+      label = '点击连续对话或按住说话';
       bg = ThemePalette.of(context).chipBg;
       fg = ThemePalette.of(context).text;
     }

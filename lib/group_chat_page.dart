@@ -157,9 +157,9 @@ class _GroupChatPageState extends State<GroupChatPage> {
     } else if (recording) {
       label = '聆听中…'; bg = kSeed; fg = Colors.white;
     } else if (continuous) {
-      label = '连续对话中 点击退出'; bg = kSeed; fg = Colors.white;
+      label = '连续对话中点击退出'; bg = kSeed; fg = Colors.white;
     } else {
-      label = '点击连续对话 或按住说话'; bg = pal.chipBg; fg = pal.text;
+      label = '点击连续对话或按住说话'; bg = pal.chipBg; fg = pal.text;
     }
     void up() {
       _pressTimer?.cancel();

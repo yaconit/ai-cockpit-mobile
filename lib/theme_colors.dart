@@ -14,8 +14,8 @@ class ThemePalette {
   Color get scaffoldBg => dark ? const Color(0xFF121212) : const Color(0xFFF4F5FB);
   // 卡片/输入栏/列表行底。
   Color get surface => dark ? const Color(0xFF1E1E1E) : Colors.white;
-  // 圆形图标按钮底。
-  Color get chipBg => dark ? const Color(0xFF2A2A2A) : const Color(0xFFF3F4F6);
+  // 圆形图标按钮底 / 语音胶囊 idle 底（比 surface 亮一档，区分轮廓）。
+  Color get chipBg => dark ? const Color(0xFF333333) : const Color(0xFFF3F4F6);
   // 主文字。
   Color get text => dark ? const Color(0xFFE5E7EB) : const Color(0xFF1F2937);
   // 次文字（副标题）。
