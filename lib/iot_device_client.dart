@@ -22,6 +22,7 @@ part 'iot_reconnect.dart';
 part 'iot_frames.dart';
 part 'iot_group.dart';
 part 'iot_upload.dart';
+part 'iot_cmd.dart';
 
 enum ConnState { idle, connecting, online, offline }
 
@@ -36,7 +37,7 @@ class IotDeviceClient {
     required this.port,
     required this.deviceId,
     required this.token,
-    this.caps = const ['volume', 'state', 'think', 'send_sms', 'dial', 'list_sms'],
+    this.caps = const ['volume', 'state', 'think', 'send_sms', 'dial', 'list_sms', 'phone_control'],
     this.onAuthFail,
     List<ChatItem>? sharedChatItems,
   }) : chatItems = sharedChatItems ?? <ChatItem>[];
@@ -241,91 +242,7 @@ class IotDeviceClient {
     _notify();
   }
 
-  Future<void> _handleCmd(Map<String, dynamic> v) async {
-    final id = v['id'] as String? ?? '';
-    final op = v['op'] as String? ?? '';
-    final args = (v['args'] as Map?)?.cast<String, dynamic>() ?? {};
-    bool ok = true;
-    dynamic detail;
-    switch (op) {
-      case 'think':
-        final on = (args['on'] as num?)?.toInt() == 1;
-        thinking = on;
-        // 气泡边界由 reply_start（core 在 message_start 推）唯一负责。think on=1 不再置 _newBubblePending：
-        // 一轮内 core 会多次推 think on=1（工具轮/续写边界），重复置位会让后续 speak_text 再建一个气泡 = 重复。
-        // 思考中不拦门采集：麦克风常开 + VAD 分段，用户在 thinking 态说话也能上行新语音段。
-        _notify();
-        break;
-      case 'volume':
-        volume = (args['level'] as num?)?.toInt() ?? volume;
-        _notify();
-        break;
-      case 'state':
-        detail = {'caps': caps, 'volume': volume, 'thinking': thinking};
-        break;
-      case 'compacting':
-        // core 推该设备绑定 agent 会话是否在压缩上下文（on=true 禁上行，false 恢复）。
-        final on = (v['on'] as bool?) ?? false;
-        if (compacting != on) { compacting = on; _notify(); }
-        break;
-        case 'exit':
-        _endUtterance();
-        break;
-      case 'send_sms': {
-        final number = (args['number'] as String?)?.trim() ?? '';
-        final body = (args['body'] as String?) ?? '';
-        if (number.isEmpty) {
-          ok = false; detail = 'empty number';
-        } else {
-          final sp = await SharedPreferences.getInstance();
-          final subId = sp.getInt('ckmob_sim_sub_id') ?? -1;
-          try {
-            final ch = const MethodChannel('com.cockpit/cockpit/sim');
-            await ch.invokeMethod('smsWithSim', {'number': number, 'body': body, 'subId': subId});
-            detail = 'sent';
-          } catch (e) {
-            ok = false; detail = 'sms_failed: $e';
-          }
-        }
-        break;
-      }
-      case 'dial': {
-        final number = (args['number'] as String?)?.trim() ?? '';
-        if (number.isEmpty) {
-          ok = false; detail = 'empty number';
-        } else {
-          final sp = await SharedPreferences.getInstance();
-          final subId = sp.getInt('ckmob_sim_sub_id') ?? -1;
-          try {
-            final ch = const MethodChannel('com.cockpit/cockpit/sim');
-            await ch.invokeMethod('dialWithSim', {'number': number, 'subId': subId});
-            detail = 'dialed';
-          } catch (e) {
-            ok = false; detail = 'dial_failed: $e';
-          }
-        }
-        break;
-      }
-      case 'list_sms': {
-        final unreadOnly = (args['unreadOnly'] as bool?) ?? false;
-        final limit = (args['limit'] as num?)?.toInt() ?? 30;
-        try {
-          final ch = const MethodChannel('com.cockpit/cockpit/sim');
-          final res = await ch.invokeMethod<List<dynamic>>('listSms', {'unreadOnly': unreadOnly, 'limit': limit});
-          detail = res ?? const [];
-        } catch (e) {
-          ok = false; detail = 'list_sms_failed: $e';
-        }
-        break;
-      }
-      default:
-        ok = false;
-        detail = 'unsupported op $op';
-    }
-    _send({'t': 'ack', 'id': id, 'ok': ok, 'detail': detail});
-  }
-
-  // 开启连续会话：麦克风常开，靠 VAD 起句发 talk_start、静音收束发 talk_end。
+    // 开启连续会话：麦克风常开，靠 VAD 起句发 talk_start、静音收束发 talk_end。
   // 采集拦门唯一：TTS 播放中（_playing）丢弃麦克风数据防回环；其余（含 thinking）皆可采集。
   Future<void> startTalk() async {
     if (state != ConnState.online || recording) return;

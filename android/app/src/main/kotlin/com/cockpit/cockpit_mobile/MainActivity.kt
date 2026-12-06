@@ -141,6 +141,34 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PHONE_CHANNEL).setMethodCallHandler { call, result ->
+            val svc = CockpitAccessibilityService.instance
+            if (call.method == "isEnabled") {
+                result.success(svc != null)
+                return@setMethodCallHandler
+            }
+            if (svc == null) {
+                result.error("a11y_off", "accessibility service not enabled", null)
+                return@setMethodCallHandler
+            }
+            when (call.method) {
+                "dump" -> result.success(svc.dump(call.argument<Int>("maxNodes") ?: 200))
+                "tap" -> result.success(svc.tap(call.argument<Int>("x") ?: -1, call.argument<Int>("y") ?: -1))
+                "swipe" -> {
+                    val d = (call.argument<Int>("durationMs") ?: 300).toLong()
+                    result.success(svc.swipe(
+                        call.argument<Int>("x1") ?: 0, call.argument<Int>("y1") ?: 0,
+                        call.argument<Int>("x2") ?: 0, call.argument<Int>("y2") ?: 0, d))
+                }
+                "input" -> result.success(svc.inputText(call.argument<String>("text") ?: ""))
+                "back" -> result.success(svc.pressBack())
+                "home" -> result.success(svc.pressHome())
+                "recents" -> result.success(svc.pressRecents())
+                "launchApp" -> result.success(svc.launchApp(call.argument<String>("pkg") ?: ""))
+                else -> result.notImplemented()
+            }
+        }
     }
 
     // 读短信库（content://sms）：需 READ_SMS。返回 [{address, body, date, read}]，按时间倒序。
@@ -254,6 +282,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         const val CHANNEL = "com.cockpit/cockpit/tsnet"
         private const val SIM_CHANNEL = "com.cockpit/cockpit/sim"
+        private const val PHONE_CHANNEL = "com.cockpit/cockpit/phone"
         private const val VPN_REQ = 0x5c01
     }
 }
