@@ -91,6 +91,14 @@ class _ProjectListPageState extends State<ProjectListPage> {
   }
 
   @override
+  // created_at = SQLite datetime('now') UTC 串（YYYY-MM-DD HH:MM:SS），取日期部分作副标题。
+  String _createdText(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) return '创建时间未知';
+    final date = s.split(' ').first;
+    return '创建于 $date';
+  }
+
   Widget build(BuildContext context) {
     final pal = ThemePalette.of(context);
     return Scaffold(
@@ -125,6 +133,7 @@ class _ProjectListPageState extends State<ProjectListPage> {
                               visualDensity: const VisualDensity(vertical: -1),
                               leading: _avatar(p),
                               title: Text(p.name, style: TextStyle(color: pal.text)),
+                              subtitle: Text(_createdText(p.createdAt), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
                               trailing: _activeBadge(cur),
                               onTap: () => _switch(p),
                             ),

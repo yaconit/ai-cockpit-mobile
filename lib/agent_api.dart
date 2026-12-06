@@ -273,6 +273,7 @@ class ProjectInfo {
     this.status = '',
     this.progress = '',
     this.presence = '',
+    this.createdAt = '',
   });
 
   final int id;
@@ -281,6 +282,7 @@ class ProjectInfo {
   final String status;
   final String progress;
   final String presence;
+  final String createdAt;
 
   static ProjectInfo fromJson(Map<String, dynamic> v) {
     return ProjectInfo(
@@ -290,6 +292,7 @@ class ProjectInfo {
       status: (v['status'] ?? '').toString(),
       progress: (v['progress'] ?? '').toString(),
       presence: (v['presence'] ?? '').toString(),
+      createdAt: (v['createdAt'] ?? '').toString(),
     );
   }
 }
