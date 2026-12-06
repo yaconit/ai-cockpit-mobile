@@ -12,6 +12,7 @@ import 'conn_diag.dart';
 import 'device_bubbles.dart';
 import 'iot_device_client.dart';
 import 'main.dart';
+import 'theme_colors.dart';
 
 enum _GPick { camera, gallery, video }
 
@@ -147,6 +148,7 @@ class _GroupChatPageState extends State<GroupChatPage> {
     final c = _client;
     final recording = _pttActive;
     final continuous = c?.sessionActive ?? false;
+    final pal = ThemePalette.of(context);
     final String label;
     final Color bg;
     final Color fg;
@@ -157,7 +159,7 @@ class _GroupChatPageState extends State<GroupChatPage> {
     } else if (continuous) {
       label = '连续对话中 点击退出'; bg = kSeed; fg = Colors.white;
     } else {
-      label = '点击连续对话 或按住说话'; bg = const Color(0xFFF3F4F6); fg = const Color(0xFF1F2937);
+      label = '点击连续对话 或按住说话'; bg = pal.chipBg; fg = pal.text;
     }
     void up() {
       _pressTimer?.cancel();
@@ -271,10 +273,10 @@ class _GroupChatPageState extends State<GroupChatPage> {
     final c = _client;
     final items = c?.groupItems ?? const <ChatItem>[];
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F5FB),
+      backgroundColor: ThemePalette.of(context).scaffoldBg,
       appBar: AppBar(
-        backgroundColor: kSeed,
-        foregroundColor: Colors.white,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
         elevation: 0,
         title: Text(widget.group.name, style: const TextStyle(fontWeight: FontWeight.w600)),
       ),
@@ -300,9 +302,9 @@ class _GroupChatPageState extends State<GroupChatPage> {
                 ),
                 Container(
                   width: double.infinity,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(top: BorderSide(color: Color(0xFFE5E7EB))),
+                  decoration: BoxDecoration(
+                    color: ThemePalette.of(context).surface,
+                    border: Border(top: BorderSide(color: ThemePalette.of(context).divider)),
                   ),
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                   child: SafeArea(

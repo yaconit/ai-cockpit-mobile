@@ -213,6 +213,7 @@ class RecentSession {
     this.title = '',
     this.updatedAt = 0,
     this.sessionType = 'agent',
+    this.status = '',
   });
 
   final String agentId;
@@ -221,6 +222,7 @@ class RecentSession {
   final String title;
   final int updatedAt;
   final String sessionType; // agent | group
+  final String status; // 群行运行态 running/idle（后端 group 分支返回）
 
   bool get isGroup => sessionType == 'group';
 
@@ -232,6 +234,7 @@ class RecentSession {
       title: (v['title'] ?? '').toString(),
       updatedAt: (v['updatedAt'] as num?)?.toInt() ?? 0,
       sessionType: (v['sessionType'] ?? 'agent').toString(),
+      status: (v['status'] ?? '').toString(),
     );
   }
 }

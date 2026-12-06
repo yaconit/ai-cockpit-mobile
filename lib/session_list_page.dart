@@ -68,8 +68,10 @@ class SessionListPageState extends State<SessionListPage> {
     _host = api.host;
     _port = api.port;
     try {
-      final results = await Future.wait([api.listAgents(), api.listRecentSessions(limit: 50)]);
+      final results = await Future.wait([api.listAgents(), api.listRecentSessions(limit: 50), api.listGroups()]);
       final agents = results[0] as List<AgentInfo>;
+      final groups = results[2] as List<GroupInfo>;
+      _groupById = {for (final g in groups) g.id: g};
       // 按载体去重：agent 按 agentId、group 按 groupId，只留最近一条（已 updated_at 倒序，留首个）。
       final seen = <String>{};
       final sessions = <RecentSession>[];
@@ -88,6 +90,15 @@ class SessionListPageState extends State<SessionListPage> {
   AgentInfo? _findAgent(String id) {
     for (final a in _agents) { if (a.id == id) return a; }
     return null;
+  }
+
+  Map<String, GroupInfo> _groupById = const {};
+  // 群名：优先 listGroups 权威群名，取不到回落会话 title。
+  String _groupName(RecentSession s) {
+    final g = _groupById[s.groupId.toString()];
+    final n = g?.name.trim() ?? '';
+    if (n.isNotEmpty) return n;
+    return s.title.trim().isEmpty ? '群聊' : s.title.trim();
   }
 
   @override
@@ -118,15 +129,17 @@ class SessionListPageState extends State<SessionListPage> {
                         itemBuilder: (_, i) {
                           final s = _sessions[i];
                           if (s.isGroup) {
-                            final name = s.title.trim().isEmpty ? '群聊' : s.title.trim();
+                            final name = _groupName(s);
+                            final g = GroupInfo(id: s.groupId.toString(), name: name);
                             return Container(
                               decoration: BoxDecoration(border: Border(bottom: BorderSide(color: pal.divider))),
                               child: ListTile(
                                 dense: true,
                                 visualDensity: const VisualDensity(vertical: -1),
-                                leading: _groupAvatar(GroupInfo(id: s.groupId.toString(), name: name)),
+                                leading: _groupAvatar(g),
                                 title: Text(name, style: TextStyle(color: pal.text)),
-                                onTap: () => widget.onOpenGroup?.call(GroupInfo(id: s.groupId.toString(), name: name)),
+                                trailing: _statusBadge(s.status),
+                                onTap: () => widget.onOpenGroup?.call(g),
                               ),
                             );
                           }
@@ -170,10 +183,10 @@ class SessionListPageState extends State<SessionListPage> {
   Widget _groupAvatar(GroupInfo g) {
     final ch = g.name.isNotEmpty ? g.name.characters.first : '群';
     return Container(
-      width: 48, height: 48,
-      decoration: BoxDecoration(color: kSeed.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)),
+      width: 40, height: 40,
+      decoration: BoxDecoration(color: kSeed.withValues(alpha: 0.15), shape: BoxShape.circle),
       alignment: Alignment.center,
-      child: Text(ch, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: kSeed)),
+      child: Text(ch, style: TextStyle(fontSize: 16.8, fontWeight: FontWeight.w700, color: kSeed)),
     );
   }
 }
