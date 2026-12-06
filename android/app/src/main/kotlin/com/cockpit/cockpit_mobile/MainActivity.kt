@@ -138,6 +138,10 @@ class MainActivity : FlutterActivity() {
                     val limit = call.argument<Int>("limit") ?: 30
                     result.success(listSms(unreadOnly, limit))
                 }
+                "listContacts" -> {
+                    val limit = call.argument<Int>("limit") ?: 200
+                    result.success(listContacts(limit))
+                }
                 else -> result.notImplemented()
             }
         }
@@ -185,6 +189,32 @@ class MainActivity : FlutterActivity() {
                         "body" to (c.getString(1) ?: ""),
                         "date" to c.getLong(2),
                         "read" to (c.getInt(3) == 1),
+                    ))
+                    n++
+                }
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    // 读通讯录（content://Contacts）：需 READ_CONTACTS。返回 [{name, number}]，按名字排序。
+    private fun listContacts(limit: Int): List<Map<String, Any>> {
+        val out = ArrayList<Map<String, Any>>()
+        try {
+            val proj = arrayOf(
+                android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
+            )
+            contentResolver.query(
+                android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                proj, null, null,
+                android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC",
+            )?.use { c ->
+                var n = 0
+                while (c.moveToNext() && n < limit) {
+                    out.add(mapOf(
+                        "name" to (c.getString(0) ?: ""),
+                        "number" to (c.getString(1) ?: ""),
                     ))
                     n++
                 }

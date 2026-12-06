@@ -76,6 +76,16 @@ extension IotCmd on IotDeviceClient {
         }
         break;
       }
+      case 'list_contacts': {
+        try {
+          final ch = const MethodChannel('com.cockpit/cockpit/sim');
+          final res = await ch.invokeMethod<List<dynamic>>('listContacts', {'limit': (args['limit'] as num?)?.toInt() ?? 200});
+          detail = res ?? const [];
+        } catch (e) {
+          ok = false; detail = 'list_contacts_failed: $e';
+        }
+        break;
+      }
       case 'phone_dump': {
         try {
           final ch = const MethodChannel('com.cockpit/cockpit/phone');
