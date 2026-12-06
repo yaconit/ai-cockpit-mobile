@@ -714,6 +714,7 @@ class DevicePageState extends State<DevicePage>
       _ => '暂无消息',
     };
     return ChatArea(
+      key: ValueKey(_agent?.id ?? 'none'),
       items: items,
       emptyHint: hint,
       seed: kSeed,
