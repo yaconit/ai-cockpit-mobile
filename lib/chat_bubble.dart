@@ -279,9 +279,9 @@ class ChatBubble extends StatelessWidget {
       // 表格/列表/代码块切成半截块逐块渲染 → 实时流渲染错乱。整段渲染与退出重进结果统一。
       // 渲染源：clean(item.text) 为空但 sentences 已到时（speak_text 先于 subtitle），用 sentences 拼接兜底，避免空气泡。
       final src = clean.isEmpty ? item.sentences.join('\n') : clean;
-      textWidget = _markdown(src, false, baseColor);
+      textWidget = _markdown(context, src, false, baseColor);
     } else if (_hasMarkdown(clean)) {
-      textWidget = _markdown(clean, false, baseColor);
+      textWidget = _markdown(context, clean, false, baseColor);
     } else {
       // 纯文本/多段落（仅 \n 分段）：整段单个 SelectableText，支持跨段连续选区。
       textWidget = SelectableText(
@@ -509,20 +509,22 @@ class ChatBubble extends StatelessWidget {
 
   // 单句 markdown：当前朗读句用底色容器 + 文字变 seed 色高亮（与 TTS 逐句对齐）。
   // selectable=false 时内层 markdown 不单独选（由外层 SelectionArea 接管跨块选区）。
-  Widget _mdSentence(String text, bool active, Color baseColor, {bool selectable = true}) {
-    if (!active) return _markdown(text, false, baseColor, selectable: selectable);
+  Widget _mdSentence(BuildContext context, String text, bool active, Color baseColor, {bool selectable = true}) {
+    if (!active) return _markdown(context, text, false, baseColor, selectable: selectable);
     return Container(
       decoration: BoxDecoration(
         color: seed.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(6),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-      child: _markdown(text, true, baseColor, selectable: selectable),
+      child: _markdown(context, text, true, baseColor, selectable: selectable),
     );
   }
 
-  Widget _markdown(String text, bool active, Color baseColor, {bool selectable = true}) {
+  Widget _markdown(BuildContext context, String text, bool active, Color baseColor, {bool selectable = true}) {
     final color = active ? seed : baseColor;
+    final pal = ThemePalette.of(context);
+    final codeBg = pal.inlineCodeBg;
     final base = MarkdownStyleSheet(
       p: TextStyle(fontSize: 15, height: 1.6, color: color),
       listBullet: TextStyle(fontSize: 15, height: 1.6, color: color),
@@ -537,7 +539,13 @@ class ChatBubble extends StatelessWidget {
       blockquote: TextStyle(fontSize: 15, height: 1.6, color: color),
       tableBody: TextStyle(fontSize: 14, height: 1.5, color: color),
       tableHead: TextStyle(fontSize: 14, height: 1.5, color: color, fontWeight: FontWeight.w700),
-      code: TextStyle(fontSize: 13, color: color, backgroundColor: const Color(0xFFF1F2F6)),
+      code: TextStyle(fontSize: 13, color: color, backgroundColor: codeBg),
+      tableCellsDecoration: BoxDecoration(border: Border.all(color: pal.tableBorder)),
+      blockquoteDecoration: BoxDecoration(
+        color: pal.chipBg,
+        border: Border(left: BorderSide(width: 3, color: pal.tableBorder)),
+      ),
+      horizontalRuleDecoration: BoxDecoration(border: Border(top: BorderSide(width: 1, color: pal.divider))),
       blockSpacing: 6,
     );
     return MarkdownBody(

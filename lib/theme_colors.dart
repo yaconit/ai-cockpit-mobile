@@ -32,4 +32,8 @@ class ThemePalette {
   Color get sectionHeaderBg => dark ? const Color(0xFF181818) : const Color(0xFFF7F7FB);
   // 卡片阴影。
   Color get cardShadow => dark ? Colors.black.withValues(alpha: 0.3) : Colors.black.withValues(alpha: 0.05);
+  // markdown inline code 背景。
+  Color get inlineCodeBg => dark ? const Color(0xFF2A2A2A) : const Color(0xFFF1F2F6);
+  // markdown 表格边框。
+  Color get tableBorder => dark ? const Color(0xFF3A3A3A) : const Color(0xFFD1D5DB);
 }

@@ -665,9 +665,9 @@ class DevicePageState extends State<DevicePage>
         ),
         Container(
           width: double.infinity,
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(top: BorderSide(color: Color(0xFFE5E7EB))),
+          decoration: BoxDecoration(
+            color: ThemePalette.of(context).surface,
+            border: Border(top: BorderSide(color: ThemePalette.of(context).divider)),
           ),
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: SafeArea(top: false, child: _bottomActions()),

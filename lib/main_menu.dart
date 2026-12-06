@@ -43,8 +43,8 @@ extension MainMenu on DevicePageState {
       fg = Colors.white;
     } else {
       label = '点击连续对话 或按住说话';
-      bg = const Color(0xFFF3F4F6);
-      fg = const Color(0xFF1F2937);
+      bg = ThemePalette.of(context).chipBg;
+      fg = ThemePalette.of(context).text;
     }
     void up() {
       _pressTimer?.cancel();
