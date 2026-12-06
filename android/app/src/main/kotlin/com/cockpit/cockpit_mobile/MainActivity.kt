@@ -197,9 +197,12 @@ class MainActivity : FlutterActivity() {
         return out
     }
 
-    // 读通讯录（content://Contacts）：需 READ_CONTACTS。返回 [{name, number}]，按名字排序。
+    // 读通讯录：需 READ_CONTACTS。聚合视图(设备本地+同步账户+已导入SIM) + SIM 原始 ADN(content://icc/adn)
+    // 合并去重(按 number)。返回 [{name, number}]，按名字排序。
     private fun listContacts(limit: Int): List<Map<String, Any>> {
+        val seen = HashSet<String>()
         val out = ArrayList<Map<String, Any>>()
+        // 1) 聚合通讯录
         try {
             val proj = arrayOf(
                 android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
@@ -210,13 +213,31 @@ class MainActivity : FlutterActivity() {
                 proj, null, null,
                 android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC",
             )?.use { c ->
-                var n = 0
-                while (c.moveToNext() && n < limit) {
-                    out.add(mapOf(
-                        "name" to (c.getString(0) ?: ""),
-                        "number" to (c.getString(1) ?: ""),
-                    ))
-                    n++
+                while (c.moveToNext() && out.size < limit) {
+                    val name = c.getString(0) ?: ""
+                    val number = c.getString(1) ?: ""
+                    val key = number.filter { it.isDigit() }
+                    if (key.isNotEmpty() && seen.add(key)) {
+                        out.add(mapOf("name" to name, "number" to number))
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        // 2) SIM 原始 ADN（未导入设备的 SIM 联系人）
+        try {
+            contentResolver.query(
+                Uri.parse("content://icc/adn"), null, null, null, null,
+            )?.use { c ->
+                val cols = c.columnNames
+                val ni = cols.indexOfFirst { it.equals("name", true) }
+                val pi = cols.indexOfFirst { it.equals("number", true) }
+                while (c.moveToNext() && out.size < limit) {
+                    val name = if (ni >= 0) (c.getString(ni) ?: "") else ""
+                    val number = if (pi >= 0) (c.getString(pi) ?: "") else ""
+                    val key = number.filter { it.isDigit() }
+                    if (key.isNotEmpty() && seen.add(key)) {
+                        out.add(mapOf("name" to name, "number" to number))
+                    }
                 }
             }
         } catch (_: Exception) {}
