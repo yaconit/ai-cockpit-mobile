@@ -76,7 +76,9 @@ extension IotFrames on IotDeviceClient {
         }
         break;
       case 'subtitle':
-        final text = (v['text'] as String?)?.trim() ?? '';
+        // token 字幕流：不 trim——token 是原文切片，边界空白（换行/标题空格/列表标记）必须保留，
+        // 否则拼接后 markdown 结构被破坏（流式渲染错乱，重进走 history 完整 text 才正常）。
+        final text = v['text'] as String? ?? '';
         if (text.isNotEmpty) {
           // token 字幕流：只负责气泡全文实时显示（_appendText 累积）。
           // 不切 PCM 段：段边界严格 = speak_text 边界（句边界），subtitle 是 token 碎片与 PCM 不同链路，
