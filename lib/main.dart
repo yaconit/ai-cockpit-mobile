@@ -23,6 +23,7 @@ import 'tunnel_pair_page.dart';
 import 'device_bubbles.dart';
 import 'chat_area.dart';
 import 'theme_colors.dart';
+import 'voice_ptt.dart';
 import 'theme_mode.dart';
 
 part 'main_menu.dart';
@@ -98,15 +99,7 @@ class DevicePageState extends State<DevicePage>
   bool _sessionActive = false;
   bool _speaking = false;
   late final AnimationController _pulse;
-  /// 通话按钮按下计时（绕开 GestureDetector onTap/onLongPress 竞技场冲突）。
-  Timer? _pressTimer;
   Timer? _statusTimer;
-  bool _pressIsLong = false;
-  /// 单次说话（长按录音）进行中：按钮变色 + 提示「松开发送」。
-  bool _pttActive = false;
-  /// 长按录音中手指上滑超过阈值进入「取消」态（松手不发送）。
-  bool _pttCancel = false;
-  double _pttDownY = 0;
 
   // 内置 P2P 组网（tsnet）：用户自填 controlUrl/authKey（Keystore），按网关地址 ip:port 入网 + 本地回环转发。
   TunnelSession? _session;
@@ -532,7 +525,6 @@ class DevicePageState extends State<DevicePage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _pressTimer?.cancel();
     _statusTimer?.cancel();
     _watcher?.dispose();
     _pulse.dispose();

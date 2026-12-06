@@ -13,8 +13,9 @@ import 'device_bubbles.dart';
 import 'iot_device_client.dart';
 import 'main.dart';
 import 'theme_colors.dart';
+import 'voice_ptt.dart';
 
-enum _GPick { camera, gallery, video }
+enum _GPick { camera, gallery }
 
 bool _isVideoPath(String p) {
   final s = p.toLowerCase();
@@ -38,13 +39,6 @@ class _GroupChatPageState extends State<GroupChatPage> {
   StreamSubscription? _sub;
   IotDeviceClient? _client;
   int _gid = 0;
-  // 语音 PTT 状态机（复用单聊口径）。
-  Timer? _pressTimer;
-  bool _pressIsLong = false;
-  bool _pttActive = false;
-  bool _pttCancel = false;
-  double _pttDownY = 0;
-
   final Map<String, AgentInfo> _agentById = {};
 
   @override
@@ -146,63 +140,16 @@ class _GroupChatPageState extends State<GroupChatPage> {
   // 群语音 PTT（复用单聊状态机）：短按切连续会话，长按录音上行（网关按 cur_group 归属）。
   Widget _groupVoiceButton() {
     final c = _client;
-    final recording = _pttActive;
-    final continuous = c?.sessionActive ?? false;
-    final pal = ThemePalette.of(context);
-    final String label;
-    final Color bg;
-    final Color fg;
-    if (recording && _pttCancel) {
-      label = '松开 取消'; bg = const Color(0xFFE5484D); fg = Colors.white;
-    } else if (recording) {
-      label = '聆听中…'; bg = kSeed; fg = Colors.white;
-    } else if (continuous) {
-      label = '连续对话中点击退出'; bg = kSeed; fg = Colors.white;
-    } else {
-      label = '点击连续对话或按住说话'; bg = pal.chipBg; fg = pal.text;
-    }
-    void up() {
-      _pressTimer?.cancel();
-      if (_pressIsLong) {
-        if (_pttActive) {
-          final cancel = _pttCancel;
-          _pttCancel = false;
-          setState(() => _pttActive = false);
-          if (cancel) { c?.cancelManualTalk(); } else { c?.endManualTalk(); }
-        }
-      } else {
+    return VoicePttButton(
+      seed: kSeed,
+      continuous: c?.sessionActive ?? false,
+      canStartLong: () => !(c?.sessionActive ?? false),
+      onTap: () {
         if (c == null) return;
         if (c.sessionActive) { c.stopSession(); } else { c.startTalk(); }
-      }
-    }
-    return Listener(
-      onPointerDown: (e) {
-        _pttDownY = e.position.dy;
-        _pressIsLong = false;
-        _pttCancel = false;
-        _pressTimer?.cancel();
-        _pressTimer = Timer(const Duration(milliseconds: 400), () {
-          _pressIsLong = true;
-          if (!(c?.sessionActive ?? false)) {
-            setState(() => _pttActive = true);
-            c?.beginManualTalk();
-          }
-        });
       },
-      onPointerMove: (e) {
-        if (!_pttActive) return;
-        final cancel = (e.position.dy - _pttDownY) < -80;
-        if (cancel != _pttCancel) setState(() => _pttCancel = cancel);
-      },
-      onPointerUp: (_) => up(),
-      onPointerCancel: (_) => up(),
-      child: Container(
-        width: double.infinity,
-        height: 44,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(24)),
-        child: Text(label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: fg)),
-      ),
+      onLongStart: () => c?.beginManualTalk(),
+      onLongEnd: (cancel) => cancel ? c?.cancelManualTalk() : c?.endManualTalk(),
     );
   }
 
@@ -239,7 +186,6 @@ class _GroupChatPageState extends State<GroupChatPage> {
             children: [
               Expanded(child: _gAction(ctx, Icons.photo_camera, '拍照', _GPick.camera)),
               Expanded(child: _gAction(ctx, Icons.photo_library, '从相册选择', _GPick.gallery)),
-              Expanded(child: _gAction(ctx, Icons.movie_outlined, '选择视频', _GPick.video)),
             ],
           ),
         ),
@@ -247,33 +193,36 @@ class _GroupChatPageState extends State<GroupChatPage> {
     );
     if (pick == null) return;
     final picker = ImagePicker();
-    if (pick == _GPick.video) {
-      XFile? v;
-      try {
-        v = await picker.pickVideo(source: ImageSource.gallery);
-      } catch (_) {
-        final r = await picker.retrieveLostData();
-        if (r.file != null && _isVideoPath(r.file!.path)) v = r.file;
-      }
-      if (v == null) return;
-      _snack('视频上传中…');
-      final err = await c.sendGroupVideo(v.path);
-      if (err != null) _snack(err);
-      if (mounted) setState(() {});
-      return;
-    }
-    XFile? x;
+    List<XFile> picked = const [];
     try {
-      x = await picker.pickImage(
-          source: pick == _GPick.camera ? ImageSource.camera : ImageSource.gallery,
-          imageQuality: 80, maxWidth: 1280);
+      if (pick == _GPick.gallery) {
+        // 相册：一次同时选图片+视频，按后缀分流发送。
+        picked = await picker.pickMultipleMedia();
+      } else {
+        final x = await picker.pickImage(source: ImageSource.camera, imageQuality: 80, maxWidth: 1280);
+        picked = x == null ? const [] : [x];
+      }
     } catch (_) {
       final r = await picker.retrieveLostData();
-      x = r.file;
+      if (r.files != null && r.files!.isNotEmpty) {
+        picked = r.files!;
+      } else if (r.file != null) {
+        picked = [r.file!];
+      }
     }
-    if (x == null) return;
-    final err = await c.sendGroupImage(await x.readAsBytes());
-    if (err != null) _snack(err);
+    if (picked.isEmpty) { _snack('未选择媒体（选择未成功）'); return; }
+    String? err;
+    int sent = 0;
+    for (final x in picked) {
+      if (_isVideoPath(x.path)) {
+        final e = await c.sendGroupVideo(x.path);
+        if (e != null) err = e; else sent++;
+      } else {
+        final e = await c.sendGroupImage(await x.readAsBytes());
+        if (e != null) err = e; else sent++;
+      }
+    }
+    if (err != null) _snack(err); else _snack('已发送 $sent 个媒体');
     if (mounted) setState(() {});
   }
 

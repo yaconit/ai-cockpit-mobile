@@ -9,95 +9,18 @@ extension MainMenu on DevicePageState {
   // 用纯 Listener 自管手势（不用 GestureDetector）：tap 家族的 onTapCancel 会在手指移动超 tap slop
   // 时就触发，早于上滑阈值，无法区分上滑取消与抬手发送；Listener 不会因手指移动触发任何取消。
   Widget _voicePttButton() {
-    final recording = _pttActive;
-    final continuous = _sessionActive;
-    final thinking = phase == Phase.thinking;
-    final speaking = phase == Phase.speaking;
-    final listening = phase == Phase.listening;
-    final String label;
-    final Color bg;
-    final Color fg;
-    if (recording && _pttCancel) {
-      label = '松开 取消';
-      bg = const Color(0xFFE5484D);
-      fg = Colors.white;
-    } else if (recording) {
-      label = '聆听中…';
-      bg = kSeed;
-      fg = Colors.white;
-    } else if (listening) {
-      label = '聆听中…';
-      bg = kSeed;
-      fg = Colors.white;
-    } else if (thinking) {
-      label = '思考中…';
-      bg = const Color(0xFF8B5CF6);
-      fg = Colors.white;
-    } else if (speaking) {
-      label = '说话中…';
-      bg = const Color(0xFFF97316);
-      fg = Colors.white;
-    } else if (continuous) {
-      label = '连续对话中点击退出';
-      bg = kSeed;
-      fg = Colors.white;
-    } else {
-      label = '点击连续对话或按住说话';
-      bg = ThemePalette.of(context).chipBg;
-      fg = ThemePalette.of(context).text;
-    }
-    void up() {
-      _pressTimer?.cancel();
-      if (_pressIsLong) {
-        if (_pttActive) {
-          final cancel = _pttCancel;
-          _pttCancel = false;
-          setState(() => _pttActive = false);
-          if (cancel) {
-            _client?.cancelManualTalk();
-          } else {
-            _client?.endManualTalk();
-          }
-        }
-      } else {
-        _toggleTalk();
-      }
-    }
-    return Listener(
-      onPointerDown: (e) {
-        if (_compacting) { _snack('正在压缩会话上下文…'); return; }
-        _pttDownY = e.position.dy;
-        _pressIsLong = false;
-        _pttCancel = false;
-        _pressTimer?.cancel();
-        _pressTimer = Timer(const Duration(milliseconds: 400), () {
-          _pressIsLong = true;
-          if (!_sessionActive) {
-            setState(() => _pttActive = true);
-            _client?.beginManualTalk();
-          }
-        });
-      },
-      onPointerMove: (e) {
-        if (!_pttActive) return;
-        final cancel = (e.position.dy - _pttDownY) < -80;
-        if (cancel != _pttCancel) setState(() => _pttCancel = cancel);
-      },
-      onPointerUp: (_) => up(),
-      onPointerCancel: (_) => up(),
-      child: Container(
-        width: double.infinity,
-        height: 44,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: fg),
-        ),
-      ),
+    return VoicePttButton(
+      seed: kSeed,
+      continuous: _sessionActive,
+      thinking: phase == Phase.thinking,
+      speaking: phase == Phase.speaking,
+      listening: phase == Phase.listening,
+      canStartLong: () => !_sessionActive,
+      onTap: _toggleTalk,
+      onLongStart: () => _client?.beginManualTalk(),
+      onLongEnd: (cancel) => cancel ? _client?.cancelManualTalk() : _client?.endManualTalk(),
+      block: () => _compacting ? '正在压缩会话上下文…' : null,
+      onBlocked: _snack,
     );
   }
 
