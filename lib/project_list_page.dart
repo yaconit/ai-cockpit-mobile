@@ -125,9 +125,6 @@ class _ProjectListPageState extends State<ProjectListPage> {
                               visualDensity: const VisualDensity(vertical: -1),
                               leading: _avatar(p),
                               title: Text(p.name, style: TextStyle(color: pal.text)),
-                              subtitle: p.description.isNotEmpty
-                                  ? Text(p.description, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500))
-                                  : null,
                               trailing: _activeBadge(cur),
                               onTap: () => _switch(p),
                             ),
