@@ -1,0 +1,312 @@
+import 'dart:convert';
+import 'dart:io';
+
+/// 员工（对话智能体）展示信息：id / 昵称 / 头像 / 运行状态。
+class AgentInfo {
+  const AgentInfo({
+    required this.id,
+    required this.name,
+    this.avatar = '',
+    this.roleName = '',
+    this.status = '',
+    this.grp = '',
+    this.outputRate = 0,
+  });
+
+  final String id;
+  final String name;
+  final String avatar;
+  final String roleName;
+  final String status;
+  // 员工所属分组（AgentRow.grp，可能空串 = 未分组）。
+  final String grp;
+  // TTS 输出采样率（Hz），0 = 未提供（播放器回退 16000）。
+  final int outputRate;
+
+  static AgentInfo fromJson(Map<String, dynamic> v) {
+    String s(String k) => (v[k] ?? '').toString();
+    return AgentInfo(
+      id: s('id').isNotEmpty ? s('id') : s('agentId'),
+      name: s('name'),
+      avatar: s('avatar'),
+      roleName: s('roleName'),
+      status: s('status'),
+      grp: s('grp'),
+      outputRate: (v['outputRate'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  AgentInfo copyWith({String? status}) => AgentInfo(
+        id: id,
+        name: name,
+        avatar: avatar,
+        roleName: roleName,
+        status: status ?? this.status,
+        grp: grp,
+        outputRate: outputRate,
+      );
+}
+
+/// 设备网关（与 /device/ws 同 host:port）上的 REST 接口，鉴权走 query ?id=&token=，
+/// 与 WS 同口径（设备令牌）。契约见后端 commit eb4c23ab。
+class AgentApi {
+  AgentApi({
+    required this.host,
+    required this.port,
+    required this.deviceId,
+    required this.token,
+  });
+
+  final String host;
+  final int port;
+  final String deviceId;
+  final String token;
+
+  bool get configured => host.isNotEmpty && token.isNotEmpty && deviceId.isNotEmpty;
+
+  String get _base => 'http://$host:$port';
+
+  String get _q => 'id=${Uri.encodeQueryComponent(deviceId)}&token=${Uri.encodeQueryComponent(token)}';
+
+  Future<(int, String)> _do(String method, String path, Object? body, {String extraQ = ''}) async {
+    final url = Uri.parse('$_base$path?$_q$extraQ');
+    final req = await HttpClient().openUrl(method, url);
+    req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    req.persistentConnection = false;
+    if (body != null) {
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode(body));
+    }
+    final resp = await req.close().timeout(const Duration(seconds: 8));
+    final text = await resp.transform(utf8.decoder).join().timeout(const Duration(seconds: 8));
+    return (resp.statusCode, text);
+  }
+
+  Future<Map<String, dynamic>> _call(String method, String path, {Object? body, String extraQ = ''}) async {
+    final (status, text) = await _do(method, path, body, extraQ: extraQ);
+    if (status >= 400) {
+      String msg = 'HTTP $status';
+      try {
+        final j = jsonDecode(text);
+        if (j is Map) {
+          msg = (j['error'] ?? j['msg'] ?? msg).toString();
+        } else if (text.trim().isNotEmpty) {
+          msg = text.trim();
+        }
+      } catch (_) {
+        if (text.trim().isNotEmpty) msg = text.trim();
+      }
+      throw AgentApiException(msg);
+    }
+    final v = jsonDecode(text);
+    if (v is! Map<String, dynamic>) throw AgentApiException('bad payload');
+    if (v['ok'] != true) {
+      throw AgentApiException((v['error'] ?? v['msg'] ?? 'unknown').toString());
+    }
+    return v;
+  }
+
+  /// 当前设备绑定的对话员工：GET /device/agent?id=&token=
+  /// 未绑定：agentId/name/avatar 空串、status=idle → 返回 null。
+  Future<AgentInfo?> currentAgent() async {
+    final v = await _call('GET', '/device/agent');
+    final id = (v['agentId'] ?? '').toString();
+    if (id.isEmpty) return null;
+    return AgentInfo.fromJson({...v, 'id': id});
+  }
+
+  /// 可选员工列表：GET /device/agents?id=&token= → { ok, agents:[{id,name,avatar}] }
+  Future<List<AgentInfo>> listAgents() async {
+    final v = await _call('GET', '/device/agents');
+    final list = v['agents'];
+    if (list is! List) return const [];
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(AgentInfo.fromJson)
+        .where((a) => a.id.isNotEmpty)
+        .toList();
+  }
+
+  /// 改绑对话员工：PUT /device/route?id=&token=  body {agentId}（空=解绑）
+  Future<void> bind(String agentId) async {
+    await _call('PUT', '/device/route', body: {'agentId': agentId});
+  }
+
+  /// 当前激活项目下最近聊过的会话（仅 agent 会话，updated_at 倒序）：
+  /// GET /device/sessions/recent?id=&token=&limit=20
+  Future<List<RecentSession>> listRecentSessions({int limit = 20}) async {
+    final v = await _call('GET', '/device/sessions/recent', extraQ: '&limit=$limit');
+    final list = v['sessions'];
+    if (list is! List) return const [];
+    return list.whereType<Map<String, dynamic>>().map(RecentSession.fromJson).toList();
+  }
+
+  /// 新建会话（轮转当前绑定员工的主会话）：POST /device/session/new?id=&token=
+  Future<void> newSession() async {
+    await _call('POST', '/device/session/new');
+  }
+
+  /// 打断当前绑定员工正在进行的推理：POST /device/abort?id=&token=
+  Future<void> abort() async {
+    await _call('POST', '/device/abort');
+  }
+
+  /// 只停当前这轮的语音播报（停 TTS 合成+PCM），不中止推理：POST /device/stop_tts?id=&token=
+  Future<void> stopTts() async {
+    await _call('POST', '/device/stop_tts');
+  }
+
+  /// 当前绑定员工主会话的历史消息：GET /device/history?id=&token=
+  /// 返回 [{role, content, seq}]，调用方按 role 分气泡。
+  Future<List<Map<String, dynamic>>> history() async {
+    final v = await _call('GET', '/device/history');
+    final list = v['messages'];
+    if (list is! List) return const [];
+    return list.whereType<Map<String, dynamic>>().toList();
+  }
+
+  /// 群列表：GET /device/groups?id=&token= → { ok, groups:[{id,name,avatar,memberCount}] }
+  Future<List<GroupInfo>> listGroups() async {
+    final v = await _call('GET', '/device/groups');
+    final list = v['groups'];
+    if (list is! List) return const [];
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(GroupInfo.fromJson)
+        .where((g) => g.id.isNotEmpty)
+        .toList();
+  }
+
+  /// 群历史消息：GET /device/group/history?id=&token=&groupId=<gid>
+  /// 返回 [{seq, senderId, senderName, senderType, content, ts}]。
+  Future<List<Map<String, dynamic>>> groupHistory(int groupId) async {
+    final v = await _call('GET', '/device/group/history', extraQ: '&groupId=$groupId');
+    final list = v['messages'];
+    if (list is! List) return const [];
+    return list.whereType<Map<String, dynamic>>().toList();
+  }
+
+  /// 项目列表：GET /device/projects?id=&token= → { ok, projects:[{id,name,description,status,progress,presence}] }
+  Future<List<ProjectInfo>> listProjects() async {
+    final v = await _call('GET', '/device/projects');
+    final list = v['projects'];
+    if (list is! List) return const [];
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(ProjectInfo.fromJson)
+        .where((p) => p.id != 0)
+        .toList();
+  }
+
+  /// 切换当前项目：POST /device/project/switch?id=&token=  body {projectId}
+  Future<void> switchProject(int projectId) async {
+    await _call('POST', '/device/project/switch', body: {'projectId': projectId});
+  }
+}
+
+/// 最近会话（当前激活项目下聊过的 agent/group 会话）：agentId / groupId / sessionId / title / updatedAt / sessionType。
+class RecentSession {
+  const RecentSession({
+    required this.agentId,
+    this.groupId = 0,
+    this.sessionId = '',
+    this.title = '',
+    this.updatedAt = 0,
+    this.sessionType = 'agent',
+  });
+
+  final String agentId;
+  final int groupId;
+  final String sessionId;
+  final String title;
+  final int updatedAt;
+  final String sessionType; // agent | group
+
+  bool get isGroup => sessionType == 'group';
+
+  static RecentSession fromJson(Map<String, dynamic> v) {
+    return RecentSession(
+      agentId: (v['agentId'] ?? '').toString(),
+      groupId: (v['groupId'] as num?)?.toInt() ?? 0,
+      sessionId: (v['sessionId'] ?? '').toString(),
+      title: (v['title'] ?? '').toString(),
+      updatedAt: (v['updatedAt'] as num?)?.toInt() ?? 0,
+      sessionType: (v['sessionType'] ?? 'agent').toString(),
+    );
+  }
+}
+
+/// 群展示信息：id / 名称 / 头像 / 成员数。
+class GroupInfo {
+  const GroupInfo({
+    required this.id,
+    required this.name,
+    this.avatar = '',
+    this.memberCount = 0,
+  });
+
+  final String id;
+  final String name;
+  final String avatar;
+  final int memberCount;
+
+  static GroupInfo fromJson(Map<String, dynamic> v) {
+    String s(String k) => (v[k] ?? '').toString();
+    return GroupInfo(
+      id: s('id').isNotEmpty ? s('id') : s('groupId'),
+      name: s('name'),
+      avatar: s('avatar'),
+      memberCount: (v['memberCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// 项目展示信息：id / 名称 / 描述 / 状态 / 进度 / 在线。
+class ProjectInfo {
+  const ProjectInfo({
+    required this.id,
+    required this.name,
+    this.description = '',
+    this.status = '',
+    this.progress = '',
+    this.presence = '',
+  });
+
+  final int id;
+  final String name;
+  final String description;
+  final String status;
+  final String progress;
+  final String presence;
+
+  static ProjectInfo fromJson(Map<String, dynamic> v) {
+    return ProjectInfo(
+      id: (v['id'] as num?)?.toInt() ?? 0,
+      name: (v['name'] ?? '').toString(),
+      description: (v['description'] ?? '').toString(),
+      status: (v['status'] ?? '').toString(),
+      progress: (v['progress'] ?? '').toString(),
+      presence: (v['presence'] ?? '').toString(),
+    );
+  }
+}
+
+class AgentApiException implements Exception {
+  const AgentApiException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// 头像值校验（口径同 web/src/utils/agent-avatar.ts + base64-image.ts）：
+/// 只接受 URL / data URI / 路径 / 纯 base64，过滤 "AI Agent" 之类的垃圾值。
+final RegExp _avatarValueRe = RegExp(r'^(https?://|data:/|/|\.\.?/|\d)');
+final RegExp _pureBase64Re = RegExp(r'^[A-Za-z0-9+/=]{20,}$');
+
+String? validAvatar(String? v) {
+  final s = v?.trim();
+  if (s == null || s.isEmpty || !_avatarValueRe.hasMatch(s)) return null;
+  if (s.startsWith('data:')) return s;
+  if (_pureBase64Re.hasMatch(s.trim())) return 'data:image/png;base64,${s.trim()}';
+  return s;
+}

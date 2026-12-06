@@ -1,0 +1,172 @@
+part of 'iot_device_client.dart';
+
+// IotDeviceClient 的下行帧处理（_onFrame 分流 + _onText 各帧类型 switch + PCM 入队）。
+// 拆出仅为控制主文件行数，行为与对外接口不变（纯搬迁）。
+extension IotFrames on IotDeviceClient {
+  void _onFrame(dynamic frame) {
+    lastRxMs = DateTime.now().millisecondsSinceEpoch;
+    if (frame is String) {
+      _onText(frame);
+    } else if (frame is List<int>) {
+      _enqueuePcm(Uint8List.fromList(frame));
+    }
+  }
+
+  // 收到 TTS 帧先攒进当前段；连续 600ms 无新帧即认为该段推完，入队待播。
+  void _enqueuePcm(Uint8List pcm) {
+    _curSeg.add(pcm);
+    _segFlushTimer?.cancel();
+    _segFlushTimer = Timer(const Duration(milliseconds: 600), _flushSeg);
+  }
+
+  void _flushSeg() {
+    if (_curSeg.isEmpty) return;
+    // 打断后不入队（覆盖所有 _flushSeg 调用点）：清掉攒的尾句 PCM，防 reply_end 复位后 _playLoop 播出。
+    if (_interrupted) {
+      try { _curSeg.clear(); } catch (_) {}
+      return;
+    }
+    final seg = _curSeg.takeBytes();
+    _segCtl.sink.add((seg, _playGen));
+  }
+
+  void _onText(String raw) {
+    final Map<String, dynamic> v;
+    try {
+      v = jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      return;
+    }
+    switch (v['t']) {
+      case 'ping':
+        _send({'t': 'pong'});
+        break;
+      case 'cmd':
+        _handleCmd(v);
+        break;
+      case 'notice':
+        break;
+      case 'reply_start':
+        // 网关每条 assistant 消息边界推一次 reply_start = 气泡边界：每个 reply_start 开一个新气泡，
+        // 与 PC 端每条 assistant 消息一个气泡对齐（core 一轮多工具轮会发多个 reply_start = 多个气泡）。
+        debugPrint('[BUBBLE] reply_start -> new bubble');
+        _newBubblePending = true;
+        // 不在 reply_start 复位 _interrupted：abort 未调（只停播报不停生成），网关本轮会继续推段，
+        // 本轮内多次 running→reply_start 会误复位打断致延续播报。打断持续到本轮 reply_end 复位。
+        if (agentRunStatus != 'running') {
+          agentRunStatus = 'running';
+          _notify();
+        }
+        break;
+      case 'reply_end':
+        // 本轮回复结束（权威信号）：统一走 _endTurn（复位打断 + 清高亮 + 置 idle）。
+        _endTurn();
+        break;
+      case 'agent_status':
+        // core 在 session_status running 时推 running（思考/调工具阶段，早于出文字），结束推 idle。
+        final st = (v['status'] as String?)?.trim() ?? '';
+        if (st == 'running') {
+          if (agentRunStatus != 'running') {
+            agentRunStatus = 'running';
+            _notify();
+          }
+        } else {
+          // idle：部分轮 core 不推 reply_end，agent_status idle 作为一轮结束的兑底信号，同样走 _endTurn。
+          _endTurn();
+        }
+        break;
+      case 'subtitle':
+        final text = (v['text'] as String?)?.trim() ?? '';
+        if (text.isNotEmpty) {
+          // token 字幕流：只负责气泡全文实时显示（_appendText 累积）。
+          // 不切 PCM 段：段边界严格 = speak_text 边界（句边界），subtitle 是 token 碎片与 PCM 不同链路，
+          // 在此切段会切出无对应句子的段 → PCM 段数 > 句子数 → 播放时两队列错位、高亮跑错气泡。
+          _appendText(text);
+          _notify();
+        }
+        break;
+      case 'speak_text':
+        // 网关逐句播报：每段 PCM 前推一帧该句完整文本。驱动 sentences + 高亮。
+        final stext = (v['text'] as String?)?.trim() ?? '';
+        if (stext.isNotEmpty) {
+          // speak 阶段句边界=PCM 段边界：切上一段 PCM（token 流阶段无 PCM，此处才切）。
+          _segFlushTimer?.cancel();
+          _flushSeg();
+          // speak_text 可能先于 subtitle 到达：reply_start 只置 _newBubblePending 未建气泡，
+          // 此时 chatItems.last 仍是上一轮气泡，sentences 会加错气泡致本轮无高亮。先建本轮空气泡。
+          if (_newBubblePending) {
+            chatItems.add(ChatItem.text('', isUser: false));
+            _newBubblePending = false;
+          }
+          final b = chatItems.isNotEmpty ? chatItems.last : null;
+          if (b != null && b.isText && !b.isUser) {
+            b.sentences.add(stext);
+            // 与稍后入队的语音段按到达序配对（播到哪句高亮哪句）。打断后不入队；静音不入队（防 _sentenceQueue 只增不减泄漏）。
+            if (!_interrupted && !ttsMuted) {
+              _sentenceQueue.add((b, b.sentences.length - 1));
+              debugPrint('[SUB] addIdx=${b.sentences.length - 1} qLen=${_sentenceQueue.length}');
+            } else {
+              debugPrint('[SUB] skip-interrupted addIdx=${b.sentences.length - 1}');
+            }
+            _notify();
+          }
+        }
+        break;
+      case 'user_text':
+        final text = (v['text'] as String?)?.trim() ?? '';
+        if (text.isNotEmpty && !_isDupSent(text)) {
+          _appendText(text, isUser: true);
+          _notify();
+        }
+        break;
+      case 'image':
+        final b64 = (v['data'] as String?)?.trim() ?? '';
+        if (b64.isEmpty) break;
+        try {
+          chatItems.add(ChatItem.image(base64Decode(b64)));
+          if (chatItems.length > 60) chatItems.removeAt(0);
+          _notify();
+        } catch (_) {}
+        break;
+      case 'audio':
+        final b64 = (v['data'] as String?)?.trim() ?? '';
+        print('[audio] recv frame b64len=${b64.length} mime=${v['mime']}');
+        if (b64.isEmpty) break;
+        try {
+          final mime = (v['mime'] as String?)?.trim() ?? 'audio/wav';
+          chatItems.add(ChatItem.audio(base64Decode(b64), mime));
+          if (chatItems.length > 60) chatItems.removeAt(0);
+          print('[audio] bubble added chatItems=${chatItems.length}');
+          _notify();
+        } catch (e) { print('[audio] decode/add failed: $e'); }
+        break;
+      case 'video':
+        final rel = (v['url'] as String?)?.trim() ?? '';
+        if (rel.isEmpty) break;
+        // 网关回的是 /uploads/<rel> 相对路径，拼成已连网关 host:port 的绝对 http URL（避开 127.0.0.1 坑）。
+        final url = rel.startsWith('http') ? rel : 'http://$host:$port$rel';
+        chatItems.add(ChatItem.video(url));
+        if (chatItems.length > 60) chatItems.removeAt(0);
+        _notify();
+        break;
+      case 'group_msg':
+        _onGroupMsg(v);
+        break;
+      case 'row_id':
+        // 落盘权威行 seq（core persist_round_msgs 落盘后补推）：按到达顺序回填实时气泡 seq，
+        // 供 loadHistory 按 seq 精确去重。assistant→第一个未标记 assistant 气泡；user→最近一个未标记 user 气泡。
+        final role = (v['role'] as String?)?.trim() ?? '';
+        final sq = (v['seq'] as num?)?.toInt() ?? -1;
+        if (sq >= 0) _markSeq(role, sq);
+        break;
+      case 'compacting':
+        // 顶层压缩状态帧（core token_subscriber 转推 {"t":"compacting","on":bool}）：
+        // 压缩中置灰输入、顶部显「压缩中」。与 _handleControl 里 op=compacting 不同源（那是 cmd 内）。
+        final on = (v['on'] as bool?) ?? false;
+        if (compacting != on) { compacting = on; _notify(); }
+        break;
+      case 'err':
+        break;
+    }
+  }
+}

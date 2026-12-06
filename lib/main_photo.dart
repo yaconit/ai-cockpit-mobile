@@ -1,0 +1,101 @@
+part of 'main.dart';
+
+enum _MediaPick { camera, gallery, video }
+
+bool _isVideoPath(String p) {
+  final s = p.toLowerCase();
+  return s.endsWith('.mp4') || s.endsWith('.mov') || s.endsWith('.webm') || s.endsWith('.mkv') || s.endsWith('.avi');
+}
+
+// 聊天发图（拍照/相册选图 + image_picker lost-data 兜底）（从 main.dart 拆出，main 超 800 行）。
+// 行为与对外接口不变。
+extension MainPhoto on DevicePageState {
+  Future<void> _takePhoto() async {
+    final c = _client;
+    if (c == null || _state != ConnState.online) {
+      if (mounted) _snack('请先连接网关');
+      return;
+    }
+    final src = await showModalBottomSheet<_MediaPick>(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(leading: const Icon(Icons.photo_camera), title: const Text('拍照'),
+              onTap: () => Navigator.of(ctx).pop(_MediaPick.camera)),
+            ListTile(leading: const Icon(Icons.photo_library), title: const Text('从相册选择'),
+              onTap: () => Navigator.of(ctx).pop(_MediaPick.gallery)),
+            ListTile(leading: const Icon(Icons.movie_outlined), title: const Text('选择视频'),
+              onTap: () => Navigator.of(ctx).pop(_MediaPick.video)),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (src == null) return;
+    if (src == _MediaPick.video) { await _pickAndSendVideo(); return; }
+    final picker = ImagePicker();
+    List<XFile> picked = const [];
+    try {
+      if (src == _MediaPick.gallery) {
+        picked = await picker.pickMultiImage(imageQuality: 80, maxWidth: 1280);
+      } else {
+        final x = await picker.pickImage(source: ImageSource.camera, imageQuality: 80, maxWidth: 1280);
+        picked = x == null ? const [] : [x];
+      }
+    } catch (_) {
+      // MIUI 选图/拍照时会重建 Activity，image_picker 回传通道已关闭抛
+      // "Cannot add event after closing"，但结果已存 native cache，retrieveLostData 取回。
+      picked = await _recoverLostImages(picker);
+    }
+    if (picked.isEmpty) {
+      if (mounted) _snack('未选择图片（选图未成功）');
+      return;
+    }
+    String? fail;
+    for (final x in picked) {
+      // 选图/拍照回前台会触发 resumed→_connect 替换 _client（旧实例已 dispose）。
+      // 发送时必须读最新 _client，不能用开头捕获的旧 c（往已 dispose 实例发会抛）。
+      final cli = _client ?? c;
+      final r = await cli.sendImage(await x.readAsBytes());
+      if (r != null) fail = r;
+    }
+    // 发图触发的重连可能走 client 内部路径连上，changes 流时序不可靠，主动读 _client.state 兜底同步 _state。
+    if (mounted) setState(() => _state = _client?.state ?? _state);
+    if (mounted) _snack(fail ?? '已发送 ${picked.length} 张照片');
+  }
+
+  // 选视频 → multipart 上传 /device/upload → 本地加右侧视频气泡（后端落会话/群）。
+  Future<void> _pickAndSendVideo() async {
+    final picker = ImagePicker();
+    XFile? v;
+    try {
+      v = await picker.pickVideo(source: ImageSource.gallery);
+    } catch (_) {
+      final r = await picker.retrieveLostData();
+      if (r.file != null && _isVideoPath(r.file!.path)) v = r.file;
+    }
+    if (v == null) return;
+    final cli = _client;
+    if (cli == null) { if (mounted) _snack('连接未就绪'); return; }
+    if (mounted) _snack('视频上传中…');
+    final err = await cli.sendVideo(v.path);
+    if (mounted) setState(() => _state = _client?.state ?? _state);
+    if (mounted) _snack(err ?? '已发送视频');
+  }
+
+  // 从 image_picker 的 lost-data cache 取回被 Activity 重建丢掉的图片。
+  Future<List<XFile>> _recoverLostImages(ImagePicker picker) async {
+    try {
+      final r = await picker.retrieveLostData();
+      if (r.isEmpty) return const [];
+      if (r.files != null && r.files!.isNotEmpty) return r.files!;
+      if (r.file != null) return [r.file!];
+      return const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+}

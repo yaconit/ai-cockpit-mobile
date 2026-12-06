@@ -1,0 +1,163 @@
+package com.cockpit.cockpit_mobile
+
+import android.content.Intent
+import android.net.Uri
+import android.net.VpnService
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {
+
+    // start 调用挂起的 MethodChannel result（授权后才起 service 并 complete）。
+    private var pendingStart: MethodChannel.Result? = null
+    private var pendingCfg: PendingCfg? = null
+
+    private data class PendingCfg(
+        val loginServer: String,
+        val authKey: String,
+        val hostname: String,
+        val target: String,
+        val localPort: Int,
+        val ownerId: String,
+    )
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        // APP 启动即钉主进程为前台服务（常驻通知），防 MIUI 切后台冻结/杀进程致 ws 断连。
+        try {
+            startForegroundService(Intent(this, CockpitKeepAliveService::class.java))
+        } catch (_: Exception) {}
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> {
+                    val loginServer = call.argument<String>("loginServer") ?: ""
+                    val authKey = call.argument<String>("authKey") ?: ""
+                    val hostname = call.argument<String>("hostname") ?: "cockpit-mobile"
+                    val target = call.argument<String>("target") ?: ""
+                    val localPort = call.argument<Int>("localPort") ?: 0
+                    val ownerId = call.argument<String>("ownerId") ?: ""
+                    pendingStart = result
+                    pendingCfg = PendingCfg(loginServer, authKey, hostname, target, localPort, ownerId)
+                    ensureVpnThenStart()
+                }
+                "hasState" -> {
+                    val ownerId = call.argument<String>("ownerId") ?: ""
+                    result.success(hasTsnetState(ownerId))
+                }
+                "clearState" -> {
+                    val ownerId = call.argument<String>("ownerId") ?: ""
+                    clearTsnetState(ownerId)
+                    result.success(true)
+                }
+                "stop" -> {
+                    stopVpn()
+                    result.success(true)
+                }
+                // isUp/backendState/tailnetIPs/startForward 现属 :vpn 进程，跨进程查询
+                // 在 E 验证阶段未接（先验 Up 能否成功，状态回传下一步再想办法）。
+                "isUp" -> result.success(false)
+                "backendState" -> result.success("")
+                "tailnetIPs" -> result.success(emptyList<String>())
+                "startForward" -> result.error("not_ready", "tsnet runs in :vpn process; forward not wired yet", null)
+                "stopForward" -> result.success(true)
+                "openWithChooser" -> {
+                    val url = call.argument<String>("url") ?: ""
+                    if (url.isEmpty()) {
+                        result.error("bad_arg", "empty url", null)
+                    } else {
+                        try {
+                            // type 固定 */*：ACTION_VIEW+具体 mime 若只解析出一个 App，MIUI 会跳过
+                            // createChooser 直接打开；*/* 列出所有可 VIEW 该 url 的 App，必弹选择器。
+                            val intent = Intent(Intent.ACTION_VIEW)
+                                .setDataAndType(Uri.parse(url), "*/*")
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(Intent.createChooser(intent, "打开方式"))
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("chooser_failed", e.message, null)
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    // 授权流程：需要 VPN 权限则弹授权，否则直接起 service。
+    private fun ensureVpnThenStart() {
+        val intent = VpnService.prepare(this)
+        if (intent != null) {
+            try {
+                startActivityForResult(intent, VPN_REQ)
+            } catch (e: Exception) {
+                failStart("vpn_prepare", e.message)
+            }
+        } else {
+            startVpnService()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == VPN_REQ) { startVpnService() }
+    }
+
+    // 起 CockpitVpnService（:vpn 进程），配置经 extras 注入；tsnet 在该进程内启动。
+    private fun startVpnService() {
+        val cfg = pendingCfg
+        val res = pendingStart
+        pendingStart = null
+        pendingCfg = null
+        if (cfg == null) { return }
+        try {
+            val i = Intent(this, CockpitVpnService::class.java)
+                .putExtra(CockpitVpnService.EXTRA_LOGIN_SERVER, cfg.loginServer)
+                .putExtra(CockpitVpnService.EXTRA_AUTH_KEY, cfg.authKey)
+                .putExtra(CockpitVpnService.EXTRA_HOSTNAME, cfg.hostname)
+                .putExtra(CockpitVpnService.EXTRA_TARGET, cfg.target)
+                .putExtra(CockpitVpnService.EXTRA_LOCAL_PORT, cfg.localPort)
+                .putExtra(CockpitVpnService.EXTRA_OWNER_ID, cfg.ownerId)
+            startService(i)
+            res?.success(true) // 已发起入网；实际 Up 结果看 :vpn 进程 tag=tsnetgo 日志
+        } catch (e: Exception) {
+            res?.error("vpn_start", e.message, null)
+        }
+    }
+
+    private fun stopVpn() {
+        try {
+            startService(Intent(this, CockpitVpnService::class.java).setAction(CockpitVpnService.ACTION_STOP))
+        } catch (_: Exception) {}
+    }
+
+    private fun failStart(code: String, msg: String?) {
+        val res = pendingStart
+        pendingStart = null
+        pendingCfg = null
+        res?.error(code, msg, null)
+    }
+
+    // tsnet state 按 owner 分目录（R21）：filesDir/tsnet/<ownerId>/。
+    // 跨进程共用同一 filesDir，主进程直接判目录内容。
+    private fun stateDirFile(ownerId: String) =
+        if (ownerId.isNotEmpty()) java.io.File(filesDir, "tsnet/$ownerId") else java.io.File(filesDir, "tsnet")
+
+    // 有效 state 判据：目录存在且含 tsnet 状态文件（tailkey/tailstate 类）。不依赖具体文件名，
+    // 以「目录非空」为准（tsnet 入网成功后必然落多个状态文件）。
+    private fun hasTsnetState(ownerId: String): Boolean {
+        val d = stateDirFile(ownerId)
+        return d.isDirectory && (d.list()?.isNotEmpty() == true)
+    }
+
+    private fun clearTsnetState(ownerId: String) {
+        try { stateDirFile(ownerId).deleteRecursively() } catch (_: Exception) {}
+    }
+
+    companion object {
+        const val CHANNEL = "com.cockpit/cockpit/tsnet"
+        private const val VPN_REQ = 0x5c01
+    }
+}

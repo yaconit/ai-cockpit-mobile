@@ -1,0 +1,775 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'agent_picker.dart';
+import 'home_shell.dart';
+import 'scan_page.dart';
+import 'video_player_page.dart';
+
+import 'agent_api.dart';
+import 'site_auth.dart';
+import 'conn_diag.dart';
+import 'chat_input.dart';
+import 'top_toast.dart';
+import 'agent_status.dart';
+import 'iot_device_client.dart';
+import 'tunnel_session.dart';
+import 'tunnel_pair_page.dart';
+import 'device_bubbles.dart';
+import 'chat_area.dart';
+
+part 'main_menu.dart';
+part 'main_pair.dart';
+part 'main_photo.dart';
+
+void main() => runApp(const CockpitMobileApp());
+
+class CockpitMobileApp extends StatelessWidget {
+  const CockpitMobileApp({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'AI驾驶舱 移动端',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: kSeed),
+        useMaterial3: true,
+      ),
+      home: const HomeShell(),
+    );
+  }
+}
+
+class DevicePage extends StatefulWidget {
+  const DevicePage({super.key, this.fromList = false, this.onBack});
+  // fromList=true：从员工列表进入。连接引导页（扫码配网）只在 App 启动时弹，
+  // 这里连不上只显示连接状态 + 返回，不再弹扫码引导。
+  final bool fromList;
+  // onBack：fromList 时顶部返回按钮回调（壳层隐藏聊天页）。
+  final VoidCallback? onBack;
+  @override
+  State<DevicePage> createState() => DevicePageState();
+}
+
+class DevicePageState extends State<DevicePage>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  static const _cfgHost = String.fromEnvironment('IOT_HOST');
+  static const _cfgPort = String.fromEnvironment('IOT_PORT');
+  static const _cfgId = String.fromEnvironment('IOT_ID');
+  static const _cfgToken = String.fromEnvironment('IOT_TOKEN');
+  static const _autoConnect = bool.fromEnvironment('IOT_AUTOCONNECT');
+
+  final _host = TextEditingController();
+  final _port = TextEditingController(text: '31003');
+  final _id = TextEditingController();
+  final _token = TextEditingController();
+  final _text = TextEditingController();
+  final _inputKey = GlobalKey<ChatInputBarState>();
+  final GlobalKey _moreBtnKey = GlobalKey();
+  IotDeviceClient? _client;
+  // 会话气泡跨 client 重建共享（main 持有，注入给每个 client）：重连/去抖 skip 都不丢本地气泡。
+  final List<ChatItem> _chatItems = <ChatItem>[];
+  StreamSubscription? _sub;
+  // 网络切换（WiFi↔蜂窝）监听：tsnet/magicsock 切网后不自愈，需强制重连。
+  NetworkWatcher? _watcher;
+  ConnState _state = ConnState.idle;
+  bool _thinking = false;
+  bool _compacting = false;
+  bool _recording = false;
+  bool _sessionActive = false;
+  bool _speaking = false;
+  late final AnimationController _pulse;
+  /// 通话按钮按下计时（绕开 GestureDetector onTap/onLongPress 竞技场冲突）。
+  Timer? _pressTimer;
+  bool _pressIsLong = false;
+  /// 单次说话（长按录音）进行中：按钮变色 + 提示「松开发送」。
+  bool _pttActive = false;
+  /// 长按录音中手指上滑超过阈值进入「取消」态（松手不发送）。
+  bool _pttCancel = false;
+  double _pttDownY = 0;
+
+  // 内置 P2P 组网（tsnet）：用户自填 controlUrl/authKey（Keystore），按网关地址 ip:port 入网 + 本地回环转发。
+  TunnelSession? _session;
+  bool _hasPaired = false; // 曾配过网（host+token 或自配隧道 controlUrl），连不上时引导页走「重试」而非「扫码」
+  bool _tunnelReady = false; // 已配置自配隧道 controlUrl（外网隧道可用）；false=仅局域网
+  bool _ttsMuted = false; // 聊天页局部 TTS 静音（进/切聊天页时按 _globalMuted 初始化，聊天页里改只影响本页）
+  bool _globalMuted = false; // 全局默认 TTS 静音（设置页读写，持久化到 SharedPreferences）
+  // 本次连接实际使用的 host/port（P2P 就绪时改写为 127.0.0.1:<forwardPort>）。
+  String _liveHost = '';
+  int _livePort = 0;
+
+  // 绑定对话员工（卡片展示 + 点击切换）
+  AgentInfo? _agent;
+  List<AgentInfo> _agents = const [];
+  AgentApi? _api;
+  // 连接链路诊断日志（供未连接页浮层显示，主公截图定位用）。
+  final ConnLog _connLog = ConnLog();
+  void _log(String s) {
+    _connLog.add(s);
+    if (mounted) setState(() {});
+  }
+
+  // 设备网关 REST（与 /device/ws 同 host:port，鉴权走 query id/token）
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _text.addListener(() { if (mounted) setState(() {}); });
+    _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat();
+    if (_cfgHost.isNotEmpty) _host.text = _cfgHost;
+    if (_cfgPort.isNotEmpty) _port.text = _cfgPort;
+    if (_cfgId.isNotEmpty) _id.text = _cfgId;
+    if (_cfgToken.isNotEmpty) _token.text = _cfgToken;
+    _watcher = NetworkWatcher(onReconnect: _netReconnect)..start();
+    _load();
+  }
+
+  // 网络切换后重连：拆掉旧隧道再起（_connect 会走 _p2pForward 重新评估 LAN/隧道）。
+  Future<void> _netReconnect() async {
+    if (!mounted) return;
+    if (_client == null) return; // 未连过：无需重连
+    final p = _session?.p2p;
+    debugPrint('[NETSW] reconnect before: isUp=${p?.isUp} target=${p?.target} liveHost=$_liveHost:$_livePort');
+    _log('network reconnect: p2p.stop + _connect');
+    final t0 = DateTime.now().millisecondsSinceEpoch;
+    try {
+      await _session?.p2p.stop();
+    } catch (_) {}
+    debugPrint('[NETSW] p2p.stop done +${DateTime.now().millisecondsSinceEpoch - t0}ms');
+    await _connect();
+    debugPrint('[NETSW] reconnect after _connect: liveHost=$_liveHost:$_livePort +${DateTime.now().millisecondsSinceEpoch - t0}ms');
+  }
+
+  Future<void> _load() async {
+    final sp = await SharedPreferences.getInstance();
+    if (_cfgHost.isEmpty) _host.text = sp.getString('host') ?? '';
+    if (_cfgPort.isEmpty) _port.text = sp.getString('port') ?? '31003';
+    if (_cfgId.isEmpty) _id.text = sp.getString('id') ?? '';
+    if (_cfgToken.isEmpty) _token.text = sp.getString('token') ?? '';
+    _globalMuted = sp.getBool('tts_muted') ?? false;
+    _ttsMuted = _globalMuted;
+    // 先按 SharedPreferences（LAN host/token）算 _hasPaired，不依赖 Keystore。
+    _hasPaired = _host.text.isNotEmpty && _token.text.isNotEmpty;
+    final s = _session ??= TunnelSession();
+    // 自配隧道就绪：Keystore 里有 controlUrl（扫码预填下发）。Keystore 读加 try-catch（强杀后首次读/密钥失效可能抛）。
+    try {
+      final (ctl, _) = await s.auth.selfHostCreds();
+      _tunnelReady = ctl.isNotEmpty;
+      if (_tunnelReady) _hasPaired = true;
+    } catch (e) {
+      _log('load selfHostCreds FAIL $e');
+    }
+    _log('load host=${_host.text} token=${_token.text.isNotEmpty ? "set" : "empty"} paired=$_hasPaired tunnelReady=$_tunnelReady');
+    // 凭证已读完，_hasPaired/_tunnelReady 已定，退出加载态（首帧不再按初始 false 闪「未绑定」）。
+    if (mounted) setState(() => _loading = false);
+    if (_autoConnect) {
+      if (_hasPaired && mounted) setState(() => _state = ConnState.connecting);
+      await Future.delayed(const Duration(milliseconds: 800));
+      await _connect();
+    } else if (_hasPaired) {
+      // 已绑定过（LAN 配网 host/token 或自配隧道 controlUrl）：自动重连。
+      _log('auto-reconnect triggered');
+      await _connect();
+    } else {
+      _log('no trigger condition met, show disconnected guide');
+    }
+  }
+
+  Future<void> _save() async {
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString('host', _host.text.trim());
+    await sp.setString('port', _port.text.trim());
+    await sp.setString('id', _id.text.trim());
+    await sp.setString('token', _token.text.trim());
+  }
+
+  // 打开隧道管理页（只读状态 + 连接）。
+  Future<void> _openTunnel() async {
+    final s = _session ??= TunnelSession();
+    final r = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(builder: (_) => TunnelPairPage(session: s)),
+    );
+    debugPrint('[TUNNEL] _openTunnel result=$r');
+    if (r != null && r['action'] == 'connect' && mounted) {
+      await _connect();
+    }
+  }
+
+  bool _connecting = false;
+  // 首帧加载态：_load（异步读 sp+Keystore）未跑完前 _hasPaired/_state 未定，不能按初始值渲染引导页。
+  bool _loading = true;
+  Future<void> _connect() async {
+    if (_connecting) {
+      _log('connect skipped: already connecting');
+      // 去抖 skip：已有 _connect 在途。_client 可能已连上（或即将连上），主动同步 _state 兜底，
+      // 防 resumed 回前台被 skip 后界面卡 connecting。仅在已 online 时切走 connecting（否则保持 connecting）。
+      if (mounted && _client?.state == ConnState.online) setState(() => _state = ConnState.online);
+      return;
+    }
+    _connecting = true;
+    // 连接建立中（_connect 在途）立即置 connecting，避免 _save/权限/p2pForward 等 await 期间
+    // _state 停 idle 致引导页 paired=true 提前渲染「连接失败」误导。
+    if (mounted) setState(() => _state = ConnState.connecting);
+    try {
+    _log('connect enter');
+    await _save();
+    final micDenied = await Permission.microphone.request().isDenied;
+    _log('connect micDenied=$micDenied');
+    if (micDenied) {
+      if (mounted) _snack('需要麦克风权限');
+      return;
+    }
+    await _client?.dispose();
+    // 旧 client ws 已 sink.close，但网关 hub 释放该 deviceId 需时间（尤其 10054 OS 断时检测滞后）。
+    // 立即用同 deviceId 建新连接会触发网关同 id 重复 attach 互踢（旧收 Close、新又被踢循环）。
+    // 留窗口让网关侧彻底释放旧连接再建新的。
+    await Future.delayed(const Duration(milliseconds: 600));
+    final reqHost = _host.text.trim();
+    final reqPort = int.tryParse(_port.text.trim()) ?? 31003;
+    final fwd = await _p2pForward(reqHost, reqPort);
+    _log('p2pForward result=$fwd');
+    debugPrint('[NETSW] _connect fwd=$fwd reqHost=$reqHost:$reqPort');
+    _liveHost = fwd?.$1 ?? reqHost;
+    _livePort = fwd?.$2 ?? reqPort;
+    // ws/HTTP 鉴权统一走网关本地 id+token（配网码下发，存 Keystore），与局域网直连同一套。
+    _log('connect host=$_liveHost:$_livePort id=${_id.text.trim()} tokenSet=${_token.text.isNotEmpty}');
+    final c = IotDeviceClient(
+      host: _liveHost,
+      port: _livePort,
+      deviceId: _id.text.trim(),
+      token: _token.text.trim(),
+      onAuthFail: () => _snack('网关凭证无效，需重新扫码配对'),
+      sharedChatItems: _chatItems,
+    );
+    _sub = c.changes.listen((cli) {
+      if (!mounted) return;
+      setState(() {
+        // 隧道握手期间 ws 会多次重试失败、client.state 在 connecting↔offline 抖动，
+        // 若直接落 offline 会闪「已绑定，连接失败」误导。_connect 在途时保持 connecting。
+        _state = (_connecting && cli.state == ConnState.offline) ? ConnState.connecting : cli.state;
+        _thinking = cli.thinking;
+        _compacting = cli.compacting;
+        _recording = cli.recording;
+        _sessionActive = cli.sessionActive;
+        _speaking = cli.speaking;
+        // 随 ws 回复边界推送实时刷新顶部卡片运行态（与列表同源）。
+        final a = _agent;
+        if (a != null && a.status != cli.agentRunStatus) {
+          _agent = a.copyWith(status: cli.agentRunStatus);
+        }
+      });
+      // 隧道场景 _connect 里 _loadAgent 跑时 tsnet 转发端口未就绪，currentAgent HTTP 被拒、
+      // _agent 留 null（顶部「未选择员工」、消息列表空）。ws 真正 online 后补拉一次。
+      if (cli.state == ConnState.online && _agent == null && !_agentLoading) {
+        _loadAgent(forceHistory: true);
+      }
+    });
+    _client = c;
+    c.ttsMuted = _ttsMuted;
+    // chatItems 是 main 持有的共享引用，重建不丢。loadHistory 已改合并(不 clear)，
+    // 重连总是拉服务端历史补新增 + 保留本地未落库气泡。
+    await c.connect();
+    _loadAgent(forceHistory: true);
+    } finally {
+      _connecting = false;
+      // 主动同步 _state：发图/选图触发的重连可能走 client 内部路径连上，changes 流时序不可靠，
+      // _connect 完成后读 _client 真实 state 兜底，防界面卡 connecting。
+      if (mounted) setState(() => _state = _client?.state ?? _state);
+    }
+  }
+
+  AgentApi _mkApi() => AgentApi(
+        host: _liveHost.isNotEmpty ? _liveHost : _host.text.trim(),
+        port: _livePort != 0 ? _livePort : (int.tryParse(_port.text.trim()) ?? 31003),
+        deviceId: _id.text.trim(), token: _token.text.trim(),
+      );
+
+  // 拉取当前绑定员工（失败静默：网关未重启/未绑时卡片回退显示设备信息）
+  bool _agentLoading = false;
+  Future<void> _loadAgent({bool forceHistory = false}) async {
+    if (_agentLoading) return;
+    _agentLoading = true;
+    try {
+    final api = _mkApi();
+    _api = api;
+    debugPrint('[AGENT] loadAgent configured=${api.configured} id=${api.deviceId} host=${api.host}:${api.port}');
+    if (!api.configured) return;
+    try {
+      final a = await api.currentAgent();
+      debugPrint('[AGENT] currentAgent -> ${a == null ? 'NULL' : 'id=${a.id} name=${a.name} status=${a.status}'}');
+      // 重连后回灌真实运行态：core agent_status 只在状态变化时推一次，员工已在跑时重连收不到新帧，
+      // agentRunStatus 会停在 idle。这里用 currentAgent 返回的实时 status 对齐，避免顶部监听器覆盖回 idle。
+      if (a != null && (a.status == 'running' || a.status == 'idle')) {
+        _client?.agentRunStatus = a.status;
+      }
+      if (mounted) setState(() => _agent = a);
+      _applyOutputRate(a);
+      if (a != null) await _loadHistory(api, force: forceHistory);
+    } catch (e) {
+      debugPrint('[AGENT] currentAgent THROW $e');
+    }
+    } finally {
+      _agentLoading = false;
+    }
+  }
+
+  // 拉取当前员工主会话历史并灌进气泡（切员工/重连后恢复上下文）。
+  Future<void> _loadHistory(AgentApi api, {bool force = false}) async {
+    try {
+      final rows = await api.history();
+      _client?.loadHistory(rows, force: force);
+    } catch (_) {}
+  }
+
+  // 打断播报：停本地播放 + 通知网关只停本轮语音（stop_tts，不中止推理，会话与字幕继续）。
+  Future<void> _stopSpeaking() async {
+    await _client?.stopSpeaking();
+    final api = _api ?? _mkApi();
+    if (api.configured) {
+      try { await api.stopTts(); } catch (_) {}
+    }
+    if (mounted) setState(() {});
+  }
+
+  // 新建会话：轮转当前员工主会话（旧会话转历史），本地清空气泡。
+  Future<void> _newSession() async {
+    final api = _api ?? _mkApi();
+    if (!api.configured) {
+      _snack('未配置网关，无法新建会话');
+      return;
+    }
+    try {
+      await api.newSession();
+      _client?.clearChat();
+      if (mounted) setState(() {});
+      _snack('已新建会话');
+    } catch (e) {
+      _snack('新建会话失败: $e');
+    }
+  }
+
+  // 把 /device/agent 返回的 outputRate 推入播放器（0 不覆盖，保留上次值）。
+  void _applyOutputRate(AgentInfo? a) {
+    if (a != null && a.outputRate > 0) _client?.outputRate = a.outputRate;
+  }
+
+  // 点击卡片：拉员工列表并弹出选择器，选中后改绑
+  Future<void> _pickAgent() async {
+    final api = _mkApi();
+    if (!api.configured) {
+      _snack('未配置网关，无法切换员工');
+      return;
+    }
+    // 打开即重拉，避免用旧快照（ws 推送与列表快照竞态）。
+    try {
+      final list = await api.listAgents();
+      if (mounted) setState(() => _agents = list);
+    } catch (e) {
+      _snack('员工列表获取失败: $e');
+      return;
+    }
+    if (!mounted) return;
+    if (_agents.isEmpty) {
+      _snack('暂无可选员工');
+      return;
+    }
+    // 当前绑定项 status 用顶部 _agent.status 覆盖（同源），避免 ws 推送与列表快照不一致。
+    final cur = _agent;
+    final display = cur == null
+        ? _agents
+        : _agents
+            .map((a) => a.id == cur.id ? a.copyWith(status: cur.status) : a)
+            .toList();
+    final picked = await showModalBottomSheet<AgentInfo>(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      isScrollControlled: true,
+      builder: (ctx) => AgentPicker(agents: display, currentId: _agent?.id, seed: kSeed, avatarBuilder: _agentAvatar),
+    );
+    if (picked == null || picked.id == _agent?.id) return;
+    await _bindAgent(api, picked);
+  }
+
+  // 壳层（员工列表）点员工切绑定：复用本页已建连接，不重连。
+  Future<void> bindFromList(AgentInfo a) async {
+    // 切员工：局部静音按全局默认重置。
+    _ttsMuted = _globalMuted;
+    _client?.setMuted(_globalMuted);
+    final api = _api ?? _mkApi();
+    if (!api.configured) return;
+    await _bindAgent(api, a);
+  }
+
+  // 项目切换后刷新会话：清空气泡 + 重拉当前员工（按新激活项目）+ 重拉历史。
+  // 后端语义：切项目影响后续新建会话归属；该员工在新项目下已有会话则回那条历史，没聊过开新上下文。
+  Future<void> refreshSession() async {
+    _client?.clearChat();
+    if (mounted) setState(() {});
+    await _loadAgent(forceHistory: true);
+  }
+
+  // 群聊页复用常驻连接：暴露 client（订阅/发群文本/收 group_msg）与 api（群历史）。
+  IotDeviceClient? get publicClient => _client;
+  AgentApi publicApi() => _api ?? _mkApi();
+  // 隧道模式标志（Keystore 有 controlUrl）：列表页据此决定「等隧道就绪」还是「回退 LAN」。
+  bool get tunnelMode => _tunnelReady;
+  // 仅当已连上隧道转发（_liveHost=127.0.0.1）时返回可用 api；未连上返回 null（避免隧道下误用 LAN）。
+  AgentApi? publicApiLive() => _liveHost.isNotEmpty ? (_api ?? _mkApi()) : null;
+  // 列表页头像解析用：隧道下为 127.0.0.1:forwardPort，与 ws/REST 同一通道。
+  String publicLiveHost() => _liveHost.isNotEmpty ? _liveHost : _host.text.trim();
+  int? publicLivePort() => _livePort != 0 ? _livePort : int.tryParse(_port.text.trim());
+
+  // 壳层（设置页）入口：扫码绑定 / 隧道管理 / 静音开关。复用本页连接上下文。
+  Future<void> openScan() => _scan();
+  Future<void> openTunnel() => _openTunnel();
+  // 设置页（全局默认）：读写 _globalMuted + 持久化；并同步当前聊天页局部。
+  bool globalMutedState() => _globalMuted;
+  void setGlobalMuted(bool muted) {
+    _globalMuted = muted;
+    SharedPreferences.getInstance().then((sp) => sp.setBool('tts_muted', muted));
+    _ttsMuted = muted;
+    _client?.setMuted(muted);
+    if (mounted) setState(() {});
+  }
+
+  bool ttsMutedState() => _ttsMuted;
+  // 聊天页局部开关：只改本页 client，不动全局默认。
+  void toggleTtsFromSettings() => _toggleTts();
+
+  Future<void> _bindAgent(AgentApi api, AgentInfo a) async {
+    try {
+      await api.bind(a.id);
+      // 改绑成功后立刻再拉一次刷新卡片（契约要求）
+      final fresh = await api.currentAgent();
+      if (mounted) setState(() => _agent = fresh ?? a);
+      _applyOutputRate(fresh ?? a);
+      // 切员工：加载该员工主会话的历史上下文
+      _client?.clearChat();
+      await _loadHistory(api);
+    } catch (e) {
+      _snack('切换失败: $e');
+    }
+  }
+
+  // 全局 TTS 自动播报总开关：静音/恢复。字幕不受影响（独立上屏），麦克风采集照常。
+  // 聊天页局部：只改本页 client.ttsMuted，不写全局默认（不持久化）。
+  void _toggleTts() {
+    final c = _client;
+    if (c == null) return;
+    final v = !c.ttsMuted;
+    setState(() => c.setMuted(v));
+    _ttsMuted = v;
+  }
+
+  void _snack(String m) {
+    if (mounted) showTopToast(context, m);
+  }
+
+  Future<void> _toggleTalk() async {
+    final c = _client;
+    if (c == null) return;
+    // 正在播报：点一下即打断（停本地播放 + 通知网关中止推理），不关麦、不切会话。
+    if (_speaking) {
+      await _stopSpeaking();
+      return;
+    }
+    if (_sessionActive) {
+      await c.stopSession();
+    } else {
+      await c.startTalk();
+    }
+  }
+
+  // 拍照/相册：取 JPEG 作为非通话二进制帧上行（与 ESP32 同路）
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    // 拍照/切后台时 Android 会挂起 Dart Timer，_armReconnect 的 3s 重连定时器被暂停，
+    // 回前台不会立即重连。这里回前台时若已断开则走 _connect()（而非 client.connect()）：
+    // 重新走 _p2pForward 评估 LAN/隧道，保证切网（WiFi↔5G）后能从 LAN host 切到隧道。
+    if (s == AppLifecycleState.resumed) {
+      final c = _client;
+      if (c == null) return;
+      // 录音中（连续实时会话活跃）不重建。
+      if (c.recording) return;
+      // 健康判定：online 且近期收到过下行帧（网关每 15s 推 ping，阈值 20s）= 连接活着，不重建。
+      // 防 MIUI inactive↔resumed 抖动致连上又被 dispose 反复重连。仅确认断开/不健康才重建。
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final healthy = c.state == ConnState.online && (now - c.lastRxMs) < 20000;
+      if (healthy) {
+        // 连接活着不重建，但后台期间网关侧可能产生了新消息未推过来（ws 半开/后台挂起），
+        // 主动拉一次历史补回（loadHistory 已改合并去重，不丢不重）。
+        _loadHistory(_mkApi(), force: true);
+        return;
+      }
+      _connect();
+    }
+  }
+
+  // 当前状态阶段（优先级：离线 > 思考 > 说话 > 聆听 > 在线）
+  Phase get phase {
+    if (_state == ConnState.offline || _state == ConnState.idle) return Phase.offline;
+    if (_state == ConnState.connecting) return Phase.connecting;
+    if (_speaking) return Phase.speaking;
+    if (_sessionActive && _thinking) return Phase.thinking;
+    if (_sessionActive && _recording) return Phase.listening;
+    return Phase.online;
+  }
+
+  Color _stateColor() {
+    switch (phase) {
+      case Phase.offline: return Colors.redAccent;
+      case Phase.connecting: return Colors.amber;
+      case Phase.thinking: return const Color(0xFF8B5CF6);
+      case Phase.speaking: return const Color(0xFFF97316);
+      case Phase.listening: return const Color(0xFF3B82F6);
+      case Phase.online: return Colors.green;
+    }
+  }
+
+  // 顶部卡片状态：连接就绪（online/thinking/speaking/listening）看员工实际运行态（与切换列表同源）；
+  // 连接断开（offline/connecting）看连接态。就绪态按优先级综合：压缩中 > 思考中 > 运行中 > 空闲。
+  (String, Color) _titleStatus() {
+    final ready = phase == Phase.online || phase == Phase.thinking ||
+        phase == Phase.speaking || phase == Phase.listening;
+    if (ready) {
+      final c = _client;
+      if (c != null && c.compacting) return ('压缩中', const Color(0xFFF59E0B));
+      if (c != null && c.thinking) return ('思考中', const Color(0xFFEAB308));
+      final b = agentRunBadge(_agent?.status ?? '');
+      if (b != null) return b;
+      return ('空闲', Colors.green);
+    }
+    return (_stateText(), _stateColor());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _pressTimer?.cancel();
+    _watcher?.dispose();
+    _pulse.dispose();
+    _sub?.cancel();
+    _client?.dispose();
+    _host.dispose();
+    _port.dispose();
+    _id.dispose();
+    _token.dispose();
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final online = _state == ConnState.online;
+    return Scaffold(
+      backgroundColor: const Color(0xFFF4F5FB),
+      appBar: AppBar(
+        backgroundColor: kSeed,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        leading: widget.fromList
+            ? IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => widget.onBack?.call())
+            : null,
+        title: online
+            ? buildAgentTitleCard(_agent, () {}, (a) => _agentAvatar(a, 32), statusText: _titleStatus().$1, statusColor: _titleStatus().$2)
+            : const Text('AI驾驶舱 移动端', style: TextStyle(fontWeight: FontWeight.w600)),
+        actions: [
+          if (online) IconButton(
+            onPressed: _toggleTts,
+            icon: Icon(_client?.ttsMuted == true ? Icons.volume_off : Icons.volume_up),
+            tooltip: _client?.ttsMuted == true ? '开启语音播报' : '关闭语音播报',
+          ),
+          if (online) IconButton(
+            onPressed: _newSession,
+            icon: const Icon(Icons.add_comment_outlined),
+            tooltip: '新建会话',
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator(color: kSeed))
+          : online ? _buildConnected() : _buildDisconnected(),
+    );
+  }
+
+  // 未连接：引导页
+  Widget _buildDisconnected() {
+    if (widget.fromList) {
+      // 从员工列表进入：不弹扫码引导页，只显示连接状态 + 返回。
+      final connecting = _state == ConnState.connecting;
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (connecting)
+              const CircularProgressIndicator(color: kSeed)
+            else
+              Icon(Icons.link_off, size: 64, color: Colors.grey.shade400),
+            const SizedBox(height: 16),
+            Text(connecting ? '正在连接网关…' : '连接网关失败',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF1F2937))),
+            const SizedBox(height: 8),
+            Text(connecting ? '请稍候' : '请检查网关是否在线',
+                style: TextStyle(fontSize: 13, color: Colors.grey.shade500)),
+            const SizedBox(height: 16),
+            if (!connecting)
+              TextButton(onPressed: _connect, child: const Text('重试')),
+            if (!connecting && !_hasPaired)
+              TextButton(onPressed: _scan, child: const Text('扫码配网')),
+            TextButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              child: const Text('返回'),
+            ),
+          ],
+        ),
+      );
+    }
+    return DisconnectedGuide(
+      seed: kSeed,
+      connecting: _state == ConnState.connecting,
+      paired: _hasPaired,
+      onScan: _scan,
+      onRetry: _connect,
+      log: _connLog,
+    );
+  }
+
+  // 已连接：聊天消息流 + 底部输入区（输入区白底+顶部分隔线与正文区分）。
+  Widget _buildConnected() {
+    return Column(
+      children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            child: _chatArea(),
+          ),
+        ),
+        Container(
+          width: double.infinity,
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: Color(0xFFE5E7EB))),
+          ),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: SafeArea(top: false, child: _bottomActions()),
+        ),
+      ],
+    );
+  }
+
+  // 头像 URL host 改写：库里 avatar 常存 http://127.0.0.1:<port>/uploads/...，
+  // 手机上 127.0.0.1 指向手机自身加载不到。把 host 与端口都换成已连的网关 host:port
+  // （扫码 URL 里那个 port，与 WS 同端口；网关也 serve /uploads，31002 主 API 不对外）。
+  // path /uploads/<file> 不动。已是局域网/公网/data URI/emoji 不动。
+  Widget _agentAvatar(AgentInfo a, double size) => buildAgentAvatar(
+        a,
+        size,
+        kSeed,
+        resolveAvatarUrl(
+          a.avatar,
+          _liveHost.isNotEmpty ? _liveHost : _host.text.trim(),
+          _livePort != 0 ? _livePort : int.tryParse(_port.text.trim()),
+        ),
+      );
+
+  String _stateText() {
+    switch (phase) {
+      case Phase.offline: return '已离线';
+      case Phase.connecting: return '连接中';
+      case Phase.thinking: return '思考中';
+      case Phase.speaking: return '说话中';
+      case Phase.listening: return '聆听中';
+      case Phase.online: return '空闲';
+    }
+  }
+
+  // 中间聊天区：网关逐句 subtitle + 逐张 image 累积成一条条气泡（AI 回复左对齐），可上下滚动，新消息自动滚到底。
+  Widget _chatArea() {
+    final items = _chatItems;
+    final hint = switch (phase) {
+      Phase.thinking => '思考中…',
+      Phase.speaking => '正在说话…',
+      Phase.listening => '聆听中…请说话',
+      Phase.offline => '已离线',
+      Phase.connecting => '连接中…',
+      _ => '暂无消息',
+    };
+    return ChatArea(
+      items: items,
+      emptyHint: hint,
+      seed: kSeed,
+      onTapVideo: _previewVideo,
+      onTapImage: _previewImage,
+      onTapAudio: (it) => _client?.toggleVoicePlayback(it),
+      mediaUrl: (p) => _client?.mediaUrl(p) ?? '',
+      askAI: _askAI,
+    );
+  }
+
+  Future<void> _previewVideo(String url) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => VideoPlayerPage(url: url),
+    ));
+    // 视频页 ExoPlayer 会抢走音频焦点中断录音；返回后若连续会话仍开则重开采集。
+    if (mounted) _client?.resumeCapture();
+  }
+
+  void _previewImage(Uint8List bytes) {
+    Navigator.of(context).push(MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (ctx) => Scaffold(
+        backgroundColor: Colors.black,
+        body: GestureDetector(
+          onTap: () => Navigator.of(ctx).pop(),
+          child: InteractiveViewer(
+            maxScale: 5,
+            child: Center(child: Image.memory(bytes, fit: BoxFit.contain)),
+          ),
+        ),
+      ),
+    ));
+  }
+
+  // 底部操作行：一行两个圆钮（通话 / 拍照），每个按钮下方各自一行文字标签。
+  // 通话按钮下方显示当前状态（思考中/空闲/聆听中等），拍照按钮下方显示「拍照」。
+  // 文字发送：走 talk_text 上行（sendText 内部加右气泡+去重）。离线先重连。
+  Future<void> _sendText() async {
+    if (_compacting) { _snack('正在压缩会话上下文…'); return; }
+    final t = _text.text.trim();
+    if (t.isEmpty) return;
+    final c = _client;
+    if (c == null || !c.online) {
+      await _connect();
+      return;
+    }
+    c.sendText(t);
+    _text.clear();
+  }
+
+  Widget _bottomActions() {
+    return ChatInputBar(
+      key: _inputKey,
+      voicePttButton: this._voicePttButton(),
+      controller: _text,
+      onSend: _sendText,
+      onPhoto: _takePhoto,
+      compacting: _compacting,
+    );
+  }
+
+  // 「问AI」：把选中文本填入输入框并切到文字模式，用户可编辑后手动发送。
+  void _askAI(String sel) {
+    _text.text = sel;
+    _text.selection = TextSelection.collapsed(offset: sel.length);
+    _inputKey.currentState?.setVoiceMode(false);
+  }
+
+  // 语音模式大胶囊「按住 说话」状态机拆到 main_menu.dart（main 超 800 行）。
+}

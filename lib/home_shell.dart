@@ -1,0 +1,134 @@
+import 'package:flutter/material.dart';
+
+import 'agent_api.dart';
+import 'agent_list_page.dart';
+import 'conn_diag.dart';
+import 'group_chat_page.dart';
+import 'main.dart';
+import 'project_list_page.dart';
+import 'session_list_page.dart';
+import 'settings_page.dart';
+
+/// 首页壳：底部四标签（会话 / 员工 / 项目 / 设置），仿微信底部栏。
+/// 连接由常驻的聊天页（DevicePage）持有，只建一次；点员工只切绑定 + 显示聊天页，不重连。
+/// 群聊不再单独栏目，群会话合并进「会话」列表（对齐 PC 端 sessions 页签）。
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key});
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  int _index = 0;
+  // 常驻聊天页（连接只建一次）。chatVisible=true 时盖在员工列表上。
+  final GlobalKey<DevicePageState> _chatKey = GlobalKey<DevicePageState>();
+  final GlobalKey<SessionListPageState> _sessionKey = GlobalKey<SessionListPageState>();
+  final GlobalKey<AgentListPageState> _agentKey = GlobalKey<AgentListPageState>();
+  bool _chatVisible = false;
+  // 进入聊天页前所在的底部标签（0=会话 / 1=员工）：退出聊天页时回到该标签。
+  int _chatReturnIndex = 1;
+
+  void _openEmployee(AgentInfo a) {
+    final st = _chatKey.currentState;
+    if (st != null) {
+      st.bindFromList(a);
+    }
+    // 记住来源标签（会话页点员工=0，员工页点员工=1），退出聊天页时回到它。
+    _chatReturnIndex = _index;
+    // 聊天页在「员工」标签(index1)的 Stack 里：切到该标签并显示聊天页。
+    setState(() { _index = 1; _chatVisible = true; });
+  }
+
+  // 退出聊天页：回到进入前的来源标签（会话页或员工页）。
+  void _closeChat() {
+    setState(() { _chatVisible = false; _index = _chatReturnIndex; });
+  }
+
+  // 群聊天页：复用常驻连接（host 提供 DevicePageState）。
+  void _openGroup(GroupInfo g) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => GroupChatPage(group: g, host: () => _chatKey.currentState),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      // 聊天页显示时拦截返回手势：只回列表，不退出 App。列表/其它标签正常退出。
+      canPop: !_chatVisible,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeChat();
+      },
+      child: Scaffold(
+      backgroundColor: const Color(0xFFF4F5FB),
+      body: IndexedStack(
+        index: _index,
+        children: [
+          // 会话标签：当前激活项目下最近的 agent + group 会话混排。
+          SessionListPage(
+            key: _sessionKey,
+            host: () => _chatKey.currentState,
+            onOpenAgent: _openEmployee,
+            onOpenGroup: _openGroup,
+          ),
+          // 员工标签：底层常驻聊天页（持有连接），上层员工列表；点员工切绑定并显示聊天页。
+          Stack(
+            children: [
+              DevicePage(key: _chatKey, fromList: true, onBack: _closeChat),
+              if (!_chatVisible)
+                AgentListPage(key: _agentKey, onSelect: _openEmployee, host: () => _chatKey.currentState),
+            ],
+          ),
+          ProjectListPage(
+            host: () => _chatKey.currentState,
+            onProjectSwitched: () {
+              _sessionKey.currentState?.refresh();
+              _agentKey.currentState?.refresh();
+            },
+          ),
+          SettingsPage(chat: () => _chatKey.currentState),
+        ],
+      ),
+      bottomNavigationBar: _chatVisible
+          ? null // 聊天页全屏：不显示底部导航栏（仅列表页显示）。
+          : NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: (i) => setState(() {
+          _index = i;
+          if (i == 1) _chatVisible = false; // 回到员工标签默认显示列表
+        }),
+        backgroundColor: Colors.white,
+        indicatorColor: kSeed.withValues(alpha: 0.12),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.chat_bubble_outlined), selectedIcon: Icon(Icons.chat_bubble), label: '会话'),
+          NavigationDestination(icon: Icon(Icons.people_outlined), selectedIcon: Icon(Icons.people), label: '员工'),
+          NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: '项目'),
+          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: '设置'),
+        ],
+      ),
+      ),
+    );
+  }
+}
+
+class _PlaceholderPage extends StatelessWidget {
+  const _PlaceholderPage({required this.title});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: kSeed,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+      ),
+      body: Center(
+        child: Text('$title（待开发）', style: TextStyle(color: Colors.grey.shade500)),
+      ),
+    );
+  }
+}
