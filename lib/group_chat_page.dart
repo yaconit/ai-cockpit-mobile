@@ -207,6 +207,25 @@ class _GroupChatPageState extends State<GroupChatPage> {
   }
 
   // 群发图/视频：选相册/拍照/视频 → sendGroupImage / sendGroupVideo（后端按 cur_group 归属）。
+  // 附件菜单横向项：图标在上、文字在下，点击 pop 对应选项。
+  Widget _gAction(BuildContext ctx, IconData icon, String label, _GPick pick) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => Navigator.of(ctx).pop(pick),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 30, color: kSeed),
+            const SizedBox(height: 8),
+            Text(label, style: const TextStyle(fontSize: 13)),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _takePhoto() async {
     final c = _client;
     if (c == null || !c.online) { _snack('连接未就绪'); return; }
@@ -214,17 +233,15 @@ class _GroupChatPageState extends State<GroupChatPage> {
       context: context,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(leading: const Icon(Icons.photo_camera), title: const Text('拍照'),
-              onTap: () => Navigator.of(ctx).pop(_GPick.camera)),
-            ListTile(leading: const Icon(Icons.photo_library), title: const Text('从相册选择'),
-              onTap: () => Navigator.of(ctx).pop(_GPick.gallery)),
-            ListTile(leading: const Icon(Icons.movie_outlined), title: const Text('选择视频'),
-              onTap: () => Navigator.of(ctx).pop(_GPick.video)),
-            const SizedBox(height: 8),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 18, 12, 18),
+          child: Row(
+            children: [
+              Expanded(child: _gAction(ctx, Icons.photo_camera, '拍照', _GPick.camera)),
+              Expanded(child: _gAction(ctx, Icons.photo_library, '从相册选择', _GPick.gallery)),
+              Expanded(child: _gAction(ctx, Icons.movie_outlined, '选择视频', _GPick.video)),
+            ],
+          ),
         ),
       ),
     );

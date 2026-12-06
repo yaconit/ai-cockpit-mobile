@@ -10,6 +10,25 @@ bool _isVideoPath(String p) {
 // 聊天发图（拍照/相册选图 + image_picker lost-data 兜底）（从 main.dart 拆出，main 超 800 行）。
 // 行为与对外接口不变。
 extension MainPhoto on DevicePageState {
+  // 附件菜单横向项：图标在上、文字在下，点击 pop 对应选项。
+  Widget _mediaAction(BuildContext ctx, IconData icon, String label, _MediaPick pick) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => Navigator.of(ctx).pop(pick),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 30, color: kSeed),
+            const SizedBox(height: 8),
+            Text(label, style: const TextStyle(fontSize: 13)),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _takePhoto() async {
     final c = _client;
     if (c == null || _state != ConnState.online) {
@@ -20,17 +39,15 @@ extension MainPhoto on DevicePageState {
       context: context,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(leading: const Icon(Icons.photo_camera), title: const Text('拍照'),
-              onTap: () => Navigator.of(ctx).pop(_MediaPick.camera)),
-            ListTile(leading: const Icon(Icons.photo_library), title: const Text('从相册选择'),
-              onTap: () => Navigator.of(ctx).pop(_MediaPick.gallery)),
-            ListTile(leading: const Icon(Icons.movie_outlined), title: const Text('选择视频'),
-              onTap: () => Navigator.of(ctx).pop(_MediaPick.video)),
-            const SizedBox(height: 8),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 18, 12, 18),
+          child: Row(
+            children: [
+              Expanded(child: _mediaAction(ctx, Icons.photo_camera, '拍照', _MediaPick.camera)),
+              Expanded(child: _mediaAction(ctx, Icons.photo_library, '从相册选择', _MediaPick.gallery)),
+              Expanded(child: _mediaAction(ctx, Icons.movie_outlined, '选择视频', _MediaPick.video)),
+            ],
+          ),
         ),
       ),
     );
