@@ -23,6 +23,7 @@ import 'tunnel_pair_page.dart';
 import 'device_bubbles.dart';
 import 'chat_area.dart';
 import 'theme_colors.dart';
+import 'notif_service.dart';
 import 'voice_ptt.dart';
 import 'theme_mode.dart';
 
@@ -100,6 +101,9 @@ class DevicePageState extends State<DevicePage>
   bool _speaking = false;
   late final AnimationController _pulse;
   Timer? _statusTimer;
+  // 前台/后台跟踪：后台时 AI 一轮完成走系统通知。
+  bool _foreground = true;
+  String _lastRunStatus = '';
 
   // 内置 P2P 组网（tsnet）：用户自填 controlUrl/authKey（Keystore），按网关地址 ip:port 入网 + 本地回环转发。
   TunnelSession? _session;
@@ -135,6 +139,7 @@ class DevicePageState extends State<DevicePage>
     if (_cfgId.isNotEmpty) _id.text = _cfgId;
     if (_cfgToken.isNotEmpty) _token.text = _cfgToken;
     _watcher = NetworkWatcher(onReconnect: _netReconnect)..start();
+    NotifService.instance.init();
     // 顶部运行态与列表同源：每 5s 拉 currentAgent.status 刷新（ws agent_status 只在变化时推一次，易漏/滞后）。
     _statusTimer = Timer.periodic(const Duration(seconds: 5), (_) => _refreshStatus());
     _load();
@@ -279,6 +284,13 @@ class DevicePageState extends State<DevicePage>
       if (cli.state == ConnState.online && _agent == null && !_agentLoading) {
         _loadAgent(forceHistory: true);
       }
+      // 一轮完成（running→idle）且 App 在后台：发系统通知提醒主公。
+      final run = cli.agentRunStatus.trim().toLowerCase();
+      if (_lastRunStatus == 'running' && run == 'idle' && !_foreground) {
+        final name = _agent?.name ?? 'AI 员工';
+        NotifService.instance.showDone('$name 已完成', '回复已生成，点击查看');
+      }
+      _lastRunStatus = run;
     });
     _client = c;
     c.ttsMuted = _ttsMuted;
@@ -499,6 +511,8 @@ class DevicePageState extends State<DevicePage>
   // 拍照/相册：取 JPEG 作为非通话二进制帧上行（与 ESP32 同路）
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _foreground = true;
+    else if (s == AppLifecycleState.paused) _foreground = false;
     // 拍照/切后台时 Android 会挂起 Dart Timer，_armReconnect 的 3s 重连定时器被暂停，
     // 回前台不会立即重连。这里回前台时若已断开则走 _connect()（而非 client.connect()）：
     // 重新走 _p2pForward 评估 LAN/隧道，保证切网（WiFi↔5G）后能从 LAN host 切到隧道。

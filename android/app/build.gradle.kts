@@ -12,6 +12,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -71,6 +72,7 @@ configurations.all {
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // gomobile bind 出的 tsnet 薄封装（见 android/tsnet-go，生成命令见该目录 README）。
     // 产物未生成时此依赖缺失会导致 Kotlin 编译失败；构建链由运维侧并行搭。
     implementation(files("libs/tsnetgo.aar"))
