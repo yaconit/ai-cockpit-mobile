@@ -586,8 +586,14 @@ class DevicePageState extends State<DevicePage>
         backgroundColor: ThemePalette.of(context).surface,
         foregroundColor: Theme.of(context).colorScheme.onSurface,
         elevation: 0,
+        leadingWidth: 40,
+        titleSpacing: 0,
         leading: widget.fromList
-            ? IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => widget.onBack?.call())
+            ? IconButton(
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => widget.onBack?.call())
             : null,
         title: online
             ? buildAgentTitleCard(context, _agent, () {}, (a) => _agentAvatar(a, 32), statusText: _titleStatus().$1, statusColor: _titleStatus().$2)
