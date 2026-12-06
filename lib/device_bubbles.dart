@@ -196,7 +196,8 @@ const Color _seedConst = Color(0xFF4F46E5);
 
 // AppBar 员工卡片：online 即渲染。_agent==null 时显占位（默认头像 + 未选择文案），
 // 点击走选员工入口（避免未绑 route 时无卡片→无入口选员工的死锁）。
-Widget buildAgentTitleCard(AgentInfo? agent, VoidCallback onTap, Widget Function(AgentInfo) avatarBuilder, {String statusText = '', Color statusColor = Colors.white}) {
+Widget buildAgentTitleCard(BuildContext context, AgentInfo? agent, VoidCallback onTap, Widget Function(AgentInfo) avatarBuilder, {String statusText = '', Color statusColor = Colors.white}) {
+  final onSurf = Theme.of(context).colorScheme.onSurface;
   return InkWell(
     onTap: onTap,
     borderRadius: BorderRadius.circular(10),
@@ -210,8 +211,8 @@ Widget buildAgentTitleCard(AgentInfo? agent, VoidCallback onTap, Widget Function
               : Container(
                   width: 36, height: 36,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.22), shape: BoxShape.circle),
-                  child: const Icon(Icons.person_add_alt, size: 18, color: Colors.white),
+                  decoration: BoxDecoration(color: onSurf.withValues(alpha: 0.12), shape: BoxShape.circle),
+                  child: Icon(Icons.person_add_alt, size: 18, color: onSurf),
                 ),
           const SizedBox(width: 10),
           Flexible(
@@ -226,7 +227,7 @@ Widget buildAgentTitleCard(AgentInfo? agent, VoidCallback onTap, Widget Function
                         agent != null
                             ? (agent.name.isNotEmpty ? agent.name : agent.id)
                             : '未选择员工，点击选择',
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Colors.white),
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: onSurf),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -243,7 +244,7 @@ Widget buildAgentTitleCard(AgentInfo? agent, VoidCallback onTap, Widget Function
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
                       agent.roleName,
-                      style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.8)),
+                      style: TextStyle(fontSize: 11, color: onSurf.withValues(alpha: 0.7)),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),

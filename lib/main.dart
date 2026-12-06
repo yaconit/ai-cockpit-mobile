@@ -583,14 +583,14 @@ class DevicePageState extends State<DevicePage>
     return Scaffold(
       backgroundColor: ThemePalette.of(context).scaffoldBg,
       appBar: AppBar(
-        backgroundColor: kSeed,
-        foregroundColor: Colors.white,
+        backgroundColor: ThemePalette.of(context).surface,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
         elevation: 0,
         leading: widget.fromList
             ? IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => widget.onBack?.call())
             : null,
         title: online
-            ? buildAgentTitleCard(_agent, () {}, (a) => _agentAvatar(a, 32), statusText: _titleStatus().$1, statusColor: _titleStatus().$2)
+            ? buildAgentTitleCard(context, _agent, () {}, (a) => _agentAvatar(a, 32), statusText: _titleStatus().$1, statusColor: _titleStatus().$2)
             : const Text('AI驾驶舱 移动端', style: TextStyle(fontWeight: FontWeight.w600)),
         actions: [
           if (online) IconButton(
