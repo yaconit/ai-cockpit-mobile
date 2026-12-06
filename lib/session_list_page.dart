@@ -95,8 +95,8 @@ class SessionListPageState extends State<SessionListPage> {
     final pal = ThemePalette.of(context);
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: kSeed,
-        foregroundColor: Colors.white,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
         elevation: 0,
         title: const Text('会话', style: TextStyle(fontWeight: FontWeight.w600)),
         actions: [
