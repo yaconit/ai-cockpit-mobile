@@ -131,37 +131,46 @@ class SessionListPageState extends State<SessionListPage> {
                           if (s.isGroup) {
                             final name = _groupName(s);
                             final g = GroupInfo(id: s.groupId.toString(), name: name);
-                            return Container(
-                              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: pal.divider))),
-                              child: ListTile(
-                                dense: true,
-                                visualDensity: const VisualDensity(vertical: -1),
-                                leading: buildAgentAvatar(AgentInfo(id: g.id, name: g.name, avatar: g.avatar), 40, kSeed, resolveAvatarUrl(g.avatar, _host, _port)),
-                                title: Text(name, style: TextStyle(color: pal.text)),
-                                trailing: _statusBadge(s.status),
-                                onTap: () => widget.onOpenGroup?.call(g),
-                              ),
+                            return _row(
+                              pal,
+                              avatar: buildAgentAvatar(AgentInfo(id: g.id, name: g.name, avatar: g.avatar), 40, kSeed, resolveAvatarUrl(g.avatar, _host, _port)),
+                              title: name,
+                              subtitle: '群聊',
+                              status: s.status,
+                              onTap: () => widget.onOpenGroup?.call(g),
                             );
                           }
                           final a = _findAgent(s.agentId);
                           if (a == null) return const SizedBox.shrink();
-                          return Container(
-                            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: pal.divider))),
-                            child: ListTile(
-                              dense: true,
-                              visualDensity: const VisualDensity(vertical: -1),
-                              leading: buildAgentAvatar(a, 40, kSeed, resolveAvatarUrl(a.avatar, _host, _port)),
-                              title: Text(a.name.isEmpty ? a.id : a.name, style: TextStyle(color: pal.text)),
-                              subtitle: a.roleName.isNotEmpty
-                                  ? Text(a.roleName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500))
-                                  : null,
-                              trailing: _statusBadge(a.status),
-                              onTap: () => widget.onOpenAgent?.call(a),
-                            ),
+                          return _row(
+                            pal,
+                            avatar: buildAgentAvatar(a, 40, kSeed, resolveAvatarUrl(a.avatar, _host, _port)),
+                            title: a.name.isEmpty ? a.id : a.name,
+                            subtitle: a.roleName,
+                            status: a.status,
+                            onTap: () => widget.onOpenAgent?.call(a),
                           );
                         },
                       ),
                     ),
+    );
+  }
+
+  // 会话行（群/单聊共用一套）：头像 + 标题 + 副标题 + 状态徽标。群补副标题保证与单聊行垂直对齐一致。
+  Widget _row(ThemePalette pal, {required Widget avatar, required String title, required String subtitle, required String status, required VoidCallback onTap}) {
+    return Container(
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: pal.divider))),
+      child: ListTile(
+        dense: true,
+        visualDensity: const VisualDensity(vertical: -1),
+        leading: avatar,
+        title: Text(title, style: TextStyle(color: pal.text)),
+        subtitle: subtitle.isNotEmpty
+            ? Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500))
+            : null,
+        trailing: _statusBadge(status),
+        onTap: onTap,
+      ),
     );
   }
 
