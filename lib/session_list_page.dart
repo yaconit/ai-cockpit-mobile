@@ -136,7 +136,7 @@ class SessionListPageState extends State<SessionListPage> {
                               child: ListTile(
                                 dense: true,
                                 visualDensity: const VisualDensity(vertical: -1),
-                                leading: _groupAvatar(g),
+                                leading: buildAgentAvatar(AgentInfo(id: g.id, name: g.name, avatar: g.avatar), 40, kSeed, resolveAvatarUrl(g.avatar, _host, _port)),
                                 title: Text(name, style: TextStyle(color: pal.text)),
                                 trailing: _statusBadge(s.status),
                                 onTap: () => widget.onOpenGroup?.call(g),
@@ -177,16 +177,6 @@ class SessionListPageState extends State<SessionListPage> {
         const SizedBox(width: 5),
         Text(b.$1, style: TextStyle(fontSize: 12, color: running ? b.$2 : Colors.grey.shade500)),
       ],
-    );
-  }
-
-  Widget _groupAvatar(GroupInfo g) {
-    final ch = g.name.isNotEmpty ? g.name.characters.first : '群';
-    return Container(
-      width: 40, height: 40,
-      decoration: BoxDecoration(color: kSeed.withValues(alpha: 0.15), shape: BoxShape.circle),
-      alignment: Alignment.center,
-      child: Text(ch, style: TextStyle(fontSize: 16.8, fontWeight: FontWeight.w700, color: kSeed)),
     );
   }
 }
