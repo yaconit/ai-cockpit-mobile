@@ -133,9 +133,36 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                 }
+                "listSms" -> {
+                    val unreadOnly = call.argument<Boolean>("unreadOnly") ?: false
+                    val limit = call.argument<Int>("limit") ?: 30
+                    result.success(listSms(unreadOnly, limit))
+                }
                 else -> result.notImplemented()
             }
         }
+    }
+
+    // 读短信库（content://sms）：需 READ_SMS。返回 [{address, body, date, read}]，按时间倒序。
+    private fun listSms(unreadOnly: Boolean, limit: Int): List<Map<String, Any>> {
+        val out = ArrayList<Map<String, Any>>()
+        try {
+            val proj = arrayOf("address", "body", "date", "read")
+            val sel = if (unreadOnly) "read=0" else null
+            contentResolver.query(android.provider.Telephony.Sms.CONTENT_URI, proj, sel, null, "date DESC")?.use { c ->
+                var n = 0
+                while (c.moveToNext() && n < limit) {
+                    out.add(mapOf(
+                        "address" to (c.getString(0) ?: ""),
+                        "body" to (c.getString(1) ?: ""),
+                        "date" to c.getLong(2),
+                        "read" to (c.getInt(3) == 1),
+                    ))
+                    n++
+                }
+            }
+        } catch (_: Exception) {}
+        return out
     }
 
     // 本机 SIM 卡列表（双卡选哪张）：返回 [{id, label}]。需 READ_PHONE_STATE。

@@ -306,6 +306,18 @@ class IotDeviceClient {
         }
         break;
       }
+      case 'list_sms': {
+        final unreadOnly = (args['unreadOnly'] as bool?) ?? false;
+        final limit = (args['limit'] as num?)?.toInt() ?? 30;
+        try {
+          final ch = const MethodChannel('com.cockpit/cockpit/sim');
+          final res = await ch.invokeMethod<List<dynamic>>('listSms', {'unreadOnly': unreadOnly, 'limit': limit});
+          detail = res ?? const [];
+        } catch (e) {
+          ok = false; detail = 'list_sms_failed: $e';
+        }
+        break;
+      }
       default:
         ok = false;
         detail = 'unsupported op $op';
