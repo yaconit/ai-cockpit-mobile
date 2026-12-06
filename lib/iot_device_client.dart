@@ -4,8 +4,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_sound/flutter_sound.dart';
 import 'package:record/record.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'agent_api.dart';
@@ -269,6 +271,41 @@ class IotDeviceClient {
         case 'exit':
         _endUtterance();
         break;
+      case 'send_sms': {
+        final number = (args['number'] as String?)?.trim() ?? '';
+        final body = (args['body'] as String?) ?? '';
+        if (number.isEmpty) {
+          ok = false; detail = 'empty number';
+        } else {
+          final sp = await SharedPreferences.getInstance();
+          final subId = sp.getInt('ckmob_sim_sub_id') ?? -1;
+          try {
+            final ch = const MethodChannel('com.cockpit/cockpit/sim');
+            await ch.invokeMethod('smsWithSim', {'number': number, 'body': body, 'subId': subId});
+            detail = 'sent';
+          } catch (e) {
+            ok = false; detail = 'sms_failed: $e';
+          }
+        }
+        break;
+      }
+      case 'dial': {
+        final number = (args['number'] as String?)?.trim() ?? '';
+        if (number.isEmpty) {
+          ok = false; detail = 'empty number';
+        } else {
+          final sp = await SharedPreferences.getInstance();
+          final subId = sp.getInt('ckmob_sim_sub_id') ?? -1;
+          try {
+            final ch = const MethodChannel('com.cockpit/cockpit/sim');
+            await ch.invokeMethod('dialWithSim', {'number': number, 'subId': subId});
+            detail = 'dialed';
+          } catch (e) {
+            ok = false; detail = 'dial_failed: $e';
+          }
+        }
+        break;
+      }
       default:
         ok = false;
         detail = 'unsupported op $op';

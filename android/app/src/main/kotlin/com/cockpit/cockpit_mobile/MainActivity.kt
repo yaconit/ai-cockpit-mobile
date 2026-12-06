@@ -3,8 +3,11 @@ package com.cockpit.cockpit_mobile
 import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
+import android.os.Bundle
+import android.telephony.SmsManager
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
+import android.telecom.TelecomManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -96,11 +99,14 @@ class MainActivity : FlutterActivity() {
                         result.error("bad_arg", "empty number", null)
                     } else {
                         try {
-                            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            if (subId >= 0) intent.putExtra("android.telephony.extra.SUBSCRIPTION_ID", subId)
-                            startActivity(intent)
-                            result.success(true)
+                            val tm = getSystemService(TelecomManager::class.java)
+                            if (tm == null) {
+                                result.error("no_telecom", "TelecomManager unavailable", null)
+                            } else {
+                                val uri = Uri.parse("tel:$number")
+                                tm.placeCall(uri, Bundle())
+                                result.success(true)
+                            }
                         } catch (e: Exception) {
                             result.error("dial_failed", e.message, null)
                         }
@@ -108,15 +114,19 @@ class MainActivity : FlutterActivity() {
                 }
                 "smsWithSim" -> {
                     val number = call.argument<String>("number") ?: ""
+                    val body = call.argument<String>("body") ?: ""
                     val subId = call.argument<Int>("subId") ?: -1
                     if (number.isEmpty()) {
                         result.error("bad_arg", "empty number", null)
                     } else {
                         try {
-                            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$number"))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            if (subId >= 0) intent.putExtra("android.telephony.extra.SUBSCRIPTION_ID", subId)
-                            startActivity(intent)
+                            val mgr = if (subId >= 0) SmsManager.getSmsManagerForSubscriptionId(subId) else SmsManager.getDefault()
+                            val parts = mgr.divideMessage(body)
+                            if (parts.size <= 1) {
+                                mgr.sendTextMessage(number, null, body, null, null)
+                            } else {
+                                mgr.sendMultipartTextMessage(number, null, parts, null, null)
+                            }
                             result.success(true)
                         } catch (e: Exception) {
                             result.error("sms_failed", e.message, null)

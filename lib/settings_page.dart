@@ -68,6 +68,8 @@ class _SimTileState extends State<_SimTile> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('未授予读取电话权限，无法列出 SIM 卡')));
       return;
     }
+    // AI 发短信需静默发短信权限（CALL_PHONE 已随 Permission.phone 申请）。
+    await Permission.sms.request();
     try {
       final raw = await _sim.invokeMethod<List<dynamic>>('listSims') ?? const [];
       final list = raw.cast<Map<dynamic, dynamic>>().map((e) => e.cast<String, dynamic>()).toList();
