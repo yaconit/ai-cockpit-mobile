@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'conn_diag.dart';
 import 'main.dart';
@@ -24,6 +25,7 @@ class SettingsPage extends StatelessWidget {
           _tile(context, Icons.qr_code_scanner, '扫码绑定', '扫描配网码连接网关', () => chat()?.openScan()),
           _tile(context, Icons.hub_outlined, '隧道管理', '查看/重连外网隧道', () => chat()?.openTunnel()),
           _MutedTile(chat: chat),
+          const _PhoneSmsTile(),
           const _ThemeTile(),
         ],
       ),
@@ -38,6 +40,70 @@ class SettingsPage extends StatelessWidget {
       subtitle: Text(sub, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
       trailing: const Icon(Icons.chevron_right, color: Colors.grey),
       onTap: onTap,
+    );
+  }
+}
+
+// 打电话/发短信：绑定关系里无号码字段，号码手填；走系统 tel:/sms:（无需高危权限）。
+class _PhoneSmsTile extends StatelessWidget {
+  const _PhoneSmsTile();
+
+  Future<String?> _askNumber(BuildContext context, String title) async {
+    final ctl = TextEditingController();
+    final fg = Theme.of(context).colorScheme.onSurface;
+    final res = await showDialog<String>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(title, style: TextStyle(color: fg)),
+        content: TextField(
+          controller: ctl,
+          keyboardType: TextInputType.phone,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: '号码'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(context, ctl.text.trim()), child: const Text('确定')),
+        ],
+      ),
+    );
+    return res;
+  }
+
+  Future<void> _launch(BuildContext context, Uri uri, String failMsg) async {
+    final can = await canLaunchUrl(uri).catchError((_) => false);
+    final ok = can && await launchUrl(uri, mode: LaunchMode.externalApplication).catchError((_) => false);
+    if (!ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failMsg)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = Theme.of(context).colorScheme.onSurface;
+    return Column(
+      children: [
+        ListTile(
+          leading: const Icon(Icons.call, color: kSeed),
+          title: Text('打电话', style: TextStyle(fontSize: 15, color: fg)),
+          subtitle: const Text('拨号', style: TextStyle(fontSize: 12, color: Colors.grey)),
+          onTap: () async {
+            final n = await _askNumber(context, '打电话');
+            if (n == null || n.isEmpty || !context.mounted) return;
+            await _launch(context, Uri.parse('tel:$n'), '无法拨号');
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.sms_outlined, color: kSeed),
+          title: Text('发短信', style: TextStyle(fontSize: 15, color: fg)),
+          subtitle: const Text('短信', style: TextStyle(fontSize: 12, color: Colors.grey)),
+          onTap: () async {
+            final n = await _askNumber(context, '发短信');
+            if (n == null || n.isEmpty || !context.mounted) return;
+            await _launch(context, Uri.parse('sms:$n'), '无法发短信');
+          },
+        ),
+      ],
     );
   }
 }
