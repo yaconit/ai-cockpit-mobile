@@ -46,6 +46,7 @@ class _VoicePttButtonState extends State<VoicePttButton> {
   bool _pressIsLong = false;
   bool _pttActive = false;
   bool _pttCancel = false;
+  bool _blocked = false;
   double _pttDownY = 0;
 
   @override
@@ -77,6 +78,7 @@ class _VoicePttButtonState extends State<VoicePttButton> {
     }
     void up() {
       _pressTimer?.cancel();
+      if (_blocked) { _blocked = false; return; }
       if (_pressIsLong) {
         if (_pttActive) {
           final cancel = _pttCancel;
@@ -91,7 +93,7 @@ class _VoicePttButtonState extends State<VoicePttButton> {
     return Listener(
       onPointerDown: (e) {
         final b = widget.block?.call();
-        if (b != null) { widget.onBlocked?.call(b); return; }
+        if (b != null) { _blocked = true; widget.onBlocked?.call(b); return; }
         _pttDownY = e.position.dy;
         _pressIsLong = false;
         _pttCancel = false;

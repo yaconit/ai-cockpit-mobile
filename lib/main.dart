@@ -745,6 +745,7 @@ class DevicePageState extends State<DevicePage>
       onSend: _sendText,
       onPhoto: _takePhoto,
       compacting: _compacting,
+      onBlocked: () => _snack('正在压缩会话上下文…'),
     );
   }
 

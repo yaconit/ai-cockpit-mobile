@@ -12,6 +12,7 @@ class ChatInputBar extends StatefulWidget {
     required this.onSend,
     required this.onPhoto,
     this.compacting = false,
+    this.onBlocked,
   });
 
   final Widget voicePttButton;
@@ -19,6 +20,7 @@ class ChatInputBar extends StatefulWidget {
   final VoidCallback onSend;
   final VoidCallback onPhoto;
   final bool compacting;
+  final VoidCallback? onBlocked;
 
   @override
   State<ChatInputBar> createState() => ChatInputBarState();
@@ -40,7 +42,10 @@ class ChatInputBarState extends State<ChatInputBar> {
       children: [
         // 左模式切换钮：文字模式显声波(点→语音)，语音模式显键盘(点→文字)。
         GestureDetector(
-          onTap: () => setState(() => _voiceMode = !_voiceMode),
+          onTap: () {
+            if (widget.compacting) { widget.onBlocked?.call(); return; }
+            setState(() => _voiceMode = !_voiceMode);
+          },
           child: Container(
             width: 44,
             height: 44,
@@ -81,7 +86,10 @@ class ChatInputBarState extends State<ChatInputBar> {
         ),
         const SizedBox(width: 8),
         GestureDetector(
-          onTap: widget.onPhoto,
+          onTap: () {
+            if (widget.compacting) { widget.onBlocked?.call(); return; }
+            widget.onPhoto();
+          },
           child: Container(
             width: 44,
             height: 44,
