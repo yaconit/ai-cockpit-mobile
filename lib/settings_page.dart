@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'conn_diag.dart';
 import 'main.dart';
@@ -24,6 +27,7 @@ class SettingsPage extends StatelessWidget {
           _tile(context, Icons.qr_code_scanner, '扫码绑定', '扫描配网码连接网关', () => chat()?.openScan()),
           _tile(context, Icons.hub_outlined, '隧道管理', '查看/重连外网隧道', () => chat()?.openTunnel()),
           _MutedTile(chat: chat),
+          const _SimTile(),
           const _ThemeTile(),
         ],
       ),
@@ -38,6 +42,94 @@ class SettingsPage extends StatelessWidget {
       subtitle: Text(sub, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
       trailing: const Icon(Icons.chevron_right, color: Colors.grey),
       onTap: onTap,
+    );
+  }
+}
+
+// 当前号码：选本机 SIM 卡（双卡选哪张），选中卡持久化存 sp，供 AI 发短信/拨号时用这张卡。
+class _SimTile extends StatefulWidget {
+  const _SimTile();
+  @override
+  State<_SimTile> createState() => _SimTileState();
+}
+
+class _SimTileState extends State<_SimTile> {
+  static const _sim = MethodChannel('com.cockpit/cockpit/sim');
+  static const _spKey = 'ckmob_sim_sub_id';
+  List<Map<String, dynamic>> _sims = [];
+  int? _selSubId;
+  bool _loading = false;
+
+  Future<void> _loadSims() async {
+    setState(() => _loading = true);
+    final st = await Permission.phone.request();
+    if (!st.isGranted) {
+      if (mounted) setState(() => _loading = false);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('未授予读取电话权限，无法列出 SIM 卡')));
+      return;
+    }
+    try {
+      final raw = await _sim.invokeMethod<List<dynamic>>('listSims') ?? const [];
+      final list = raw.cast<Map<dynamic, dynamic>>().map((e) => e.cast<String, dynamic>()).toList();
+      final sp = await SharedPreferences.getInstance();
+      final saved = sp.getInt(_spKey);
+      if (mounted) {
+        setState(() {
+          _sims = list;
+          _loading = false;
+          final valid = saved != null && list.any((s) => (s['id'] as num).toInt() == saved);
+          _selSubId = valid ? saved : (list.isNotEmpty ? (list.first['id'] as num).toInt() : null);
+        });
+        if (_selSubId != null) await sp.setInt(_spKey, _selSubId!);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSims();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = Theme.of(context).colorScheme.onSurface;
+    final simLabel = _sims.isEmpty
+        ? (_loading ? '读取 SIM 卡中…' : '未检测到 SIM 卡')
+        : (_sims.firstWhere((s) => (s['id'] as num).toInt() == _selSubId, orElse: () => _sims.first)['label'] ?? '');
+    return ListTile(
+      leading: const Icon(Icons.sim_card_outlined, color: kSeed),
+      title: Text('当前号码', style: TextStyle(fontSize: 15, color: fg)),
+      subtitle: Text(simLabel, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+      onTap: () async {
+        if (_sims.isEmpty) { await _loadSims(); if (!mounted) return; }
+        if (_sims.isEmpty) return;
+        final picked = await showDialog<int>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('选择 SIM 卡'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final s in _sims)
+                  RadioListTile<int>(
+                    value: (s['id'] as num).toInt(),
+                    groupValue: _selSubId,
+                    title: Text(s['label'] ?? ''),
+                    onChanged: (v) => Navigator.pop(context, v),
+                  ),
+              ],
+            ),
+          ),
+        );
+        if (picked != null && mounted) {
+          setState(() => _selSubId = picked);
+          final sp = await SharedPreferences.getInstance();
+          await sp.setInt(_spKey, picked);
+        }
+      },
     );
   }
 }
