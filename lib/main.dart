@@ -697,6 +697,14 @@ class DevicePageState extends State<DevicePage>
     final api = widget.readonlyApi;
     if (s == null || api == null) return;
     setState(() => _historyLoading = true);
+    // 头部与普通聊天页一致：按 agentId 拉真实员工（头像/名称/岗位），status 用会话自身状态。
+    try {
+      final list = await api.listAgents();
+      final real = list.where((a) => a.id == s.agentId).firstOrNull ?? widget.readonlyAgent;
+      if (mounted && real != null) {
+        setState(() => _agent = AgentInfo(id: real.id, name: real.name, avatar: real.avatar, roleName: real.roleName, status: s.status, grp: real.grp));
+      }
+    } catch (_) {}
     try {
       final rows = await api.sessionHistory(s.sessionId);
       final items = parseHistoryRows(rows, _readonlyMediaUrl);
