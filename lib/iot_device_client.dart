@@ -366,6 +366,22 @@ class IotDeviceClient {
 
   /// 手动取消（长按上滑后松手）：停麦、清本次录音，但**不发 talk_end**（丢弃本次段）。
   /// 收尾同 endManualTalk（若本次长按新开会话则停麦收 sessionActive 回待机），仅跳过 talk_end。
+  /// 退出会话专用：若录音/连续会话活跃则停麦（不发 talk_end，避免切出动作本身触发新轮）。
+  /// 切出后麦不再采集 → 不会 VAD 起句发 talk_start → 不会让 core 开新轮 abort 掉旧轮推理。
+  void stopCapture() {
+    if (!recording && !sessionActive) return;
+    _inUtterance = false;
+    _silenceAccumMs = 0;
+    _manualCapture = false;
+    _manualOpenedSession = false;
+    sessionActive = false;
+    recording = false;
+    _recSub?.cancel();
+    _recSub = null;
+    try { _rec.stop(); } catch (_) {}
+    _notify();
+  }
+
   void cancelManualTalk() {
     _manualCapture = false;
     if (_inUtterance) {

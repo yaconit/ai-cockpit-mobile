@@ -514,6 +514,8 @@ class DevicePageState extends State<DevicePage>
       // 退出会话：只停本地播报（停当前段+清已入队未播段）+ mute on 停服务端推 PCM。
       // 不 abort：会话该推理的继续推理（只是不语音播报），下次进入能看到完整结果。
       _client?.stopSpeaking();
+      // 停麦：防切出后麦常开→VAD 误起句发 talk_start→core 开新轮 abort 掉旧轮推理（测试时“中断”根因）。
+      _client?.stopCapture();
     }
     _applyMute();
     if (active) {
