@@ -511,8 +511,8 @@ class DevicePageState extends State<DevicePage>
     if (_chatActive == active) return;
     _chatActive = active;
     if (!active) {
-      // 退出会话：除发 mute on 停服务端推，还本地立即停播（停当前段+清已入队未播段），
-      // 否则已推到本地的旧段会继续播完。
+      // 退出会话：只停本地播报（停当前段+清已入队未播段）+ mute on 停服务端推 PCM。
+      // 不 abort：会话该推理的继续推理（只是不语音播报），下次进入能看到完整结果。
       _client?.stopSpeaking();
     }
     _applyMute();
