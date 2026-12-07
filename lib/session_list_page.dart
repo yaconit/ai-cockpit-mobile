@@ -183,13 +183,13 @@ class SessionListPageState extends State<SessionListPage> {
                           if (a == null) return const SizedBox.shrink();
                           final key = _skey(s);
                           if (s.isManaged) {
-                            // 定时/任务/心跳会话：员工头像 + 会话 title + 类型标识，点开只读历史页。
+                            // 定时/任务/心跳会话：徽标=类型，标题=员工名（避免与类型重复），点开只读历史页。
                             final label = s.isCron ? '定时' : (s.isHeartbeat ? '心跳' : '任务');
                             return _row(
                               pal,
                               avatar: buildAgentAvatar(a, 40, kSeed, resolveAvatarUrl(a.avatar, _host, _port)),
-                              title: s.title.trim().isEmpty ? a.name : s.title.trim(),
-                              subtitle: label,
+                              title: a.name.isEmpty ? a.id : a.name,
+                              subtitle: '',
                               kind: label,
                               status: s.status,
                               unread: s.updatedAt > (_readAt[key] ?? s.updatedAt),
