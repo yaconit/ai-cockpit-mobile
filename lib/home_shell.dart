@@ -4,10 +4,12 @@ import 'agent_api.dart';
 import 'agent_list_page.dart';
 import 'conn_diag.dart';
 import 'group_chat_page.dart';
+import 'list_api.dart';
 import 'main.dart';
 import 'notif_service.dart';
 import 'project_list_page.dart';
 import 'session_list_page.dart';
+import 'session_view_page.dart';
 import 'settings_page.dart';
 
 /// 首页壳：底部四标签（会话 / 员工 / 项目 / 设置），仿微信底部栏。
@@ -65,6 +67,18 @@ class _HomeShellState extends State<HomeShell> {
 
   // 群聊天页：复用常驻连接（host 提供 DevicePageState）。群聊不语音播报；打开群聊时
   // 单聊页被盖住（不可见），client 应视为未激活（不推不播）。
+  // 定时/任务会话：按 sessionId 拉只读历史页（不可发消息）。
+  Future<void> _openSession(RecentSession s) async {
+    final st = _chatKey.currentState;
+    final api = await resolveListApi(() => st);
+    if (api == null || !api.configured) return;
+    final a = st?.findAgentById(s.agentId);
+    if (!mounted) return;
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => SessionViewPage(session: s, api: api, agent: a),
+    ));
+  }
+
   void _openGroup(GroupInfo g) {
     _chatKey.currentState?.setChatActive(false);
     Navigator.of(context).push(MaterialPageRoute(
@@ -94,6 +108,7 @@ class _HomeShellState extends State<HomeShell> {
             host: () => _chatKey.currentState,
             onOpenAgent: _openEmployee,
             onOpenGroup: _openGroup,
+            onOpenSession: _openSession,
           ),
           // 员工标签：底层常驻聊天页（持有连接），上层员工列表；点员工切绑定并显示聊天页。
           Stack(

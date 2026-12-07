@@ -15,10 +15,12 @@ import 'theme_colors.dart';
 /// 底部「会话」栏目：当前激活项目下最近的 agent + group 会话混排（对齐 PC 端 sessions 页签）。
 /// 点 agent 会话 → 进员工聊天；点 group 会话 → 进群聊天。
 class SessionListPage extends StatefulWidget {
-  const SessionListPage({super.key, this.host, this.onOpenAgent, this.onOpenGroup});
+  const SessionListPage({super.key, this.host, this.onOpenAgent, this.onOpenGroup, this.onOpenSession});
   final DevicePageState? Function()? host;
   final void Function(AgentInfo a)? onOpenAgent;
   final void Function(GroupInfo g)? onOpenGroup;
+  // 定时/任务会话：点开只读历史页（不可设为主会话）。
+  final void Function(RecentSession s)? onOpenSession;
 
   @override
   State<SessionListPage> createState() => SessionListPageState();
@@ -75,10 +77,10 @@ class SessionListPageState extends State<SessionListPage> {
       final seen = <String>{};
       final sessions = <RecentSession>[];
       for (final s in results[1] as List<RecentSession>) {
-        final k = s.isGroup ? 'g:${s.groupId}' : 'a:${s.agentId}';
-        if (s.isGroup ? s.groupId != 0 : s.agentId.isNotEmpty) {
-          if (seen.add(k)) sessions.add(s);
-        }
+        // 去重：agent 按 agentId、group 按 groupId、task/cron 按 sessionId（它们与员工主会话共享 agentId，不能按 agentId 折叠）。
+        final k = _skey(s);
+        final valid = s.isGroup ? s.groupId != 0 : (s.isManaged ? s.sessionId.isNotEmpty : s.agentId.isNotEmpty);
+        if (valid && seen.add(k)) sessions.add(s);
       }
       if (mounted) setState(() { _agents = agents; _sessions = sessions; _loading = false; _err = ''; });
       // 首次见到的会话（无基线）只存当前 updatedAt 作基线，不标未读（防历史会话全变红点）。
@@ -109,7 +111,7 @@ class SessionListPageState extends State<SessionListPage> {
   // 未读 = 当前 updatedAt > 存储值（会话有新动静且未点开）。首次见到某会话只存基线不标未读。
   Map<String, int> _readAt = const {};
 
-  String _skey(RecentSession s) => s.isGroup ? 'g:${s.groupId}' : 'a:${s.agentId}';
+  String _skey(RecentSession s) => s.isGroup ? 'g:${s.groupId}' : (s.isManaged ? 's:${s.sessionId}' : 'a:${s.agentId}');
 
   Future<void> _loadReadAt() async {
     final sp = await SharedPreferences.getInstance();
@@ -180,6 +182,20 @@ class SessionListPageState extends State<SessionListPage> {
                           final a = _findAgent(s.agentId);
                           if (a == null) return const SizedBox.shrink();
                           final key = _skey(s);
+                          if (s.isManaged) {
+                            // 定时/任务会话：员工头像 + 会话 title + 「定时/任务」标识，点开只读历史页。
+                            final label = s.isCron ? '定时' : '任务';
+                            return _row(
+                              pal,
+                              avatar: buildAgentAvatar(a, 40, kSeed, resolveAvatarUrl(a.avatar, _host, _port)),
+                              title: s.title.trim().isEmpty ? a.name : s.title.trim(),
+                              subtitle: label,
+                              kind: label,
+                              status: s.status,
+                              unread: s.updatedAt > (_readAt[key] ?? s.updatedAt),
+                              onTap: () { _markRead(key, s.updatedAt); widget.onOpenSession?.call(s); },
+                            );
+                          }
                           // 当前正在看的会话不显红点（激活态）。
                           final activeId = widget.host?.call()?.activeAgentId ?? '';
                           final isActive = activeId.isNotEmpty && s.agentId == activeId;
@@ -199,7 +215,7 @@ class SessionListPageState extends State<SessionListPage> {
   }
 
   // 会话行（群/单聊共用一套）：头像 + 标题 + 副标题 + 状态徽标。群补副标题保证与单聊行垂直对齐一致。
-  Widget _row(ThemePalette pal, {required Widget avatar, required String title, required String subtitle, required String status, required bool unread, required VoidCallback onTap}) {
+  Widget _row(ThemePalette pal, {required Widget avatar, required String title, required String subtitle, String kind = '', required String status, required bool unread, required VoidCallback onTap}) {
     return Container(
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: pal.divider))),
       child: ListTile(
@@ -218,7 +234,18 @@ class SessionListPageState extends State<SessionListPage> {
                 ],
               )
             : avatar,
-        title: Text(title, style: TextStyle(color: pal.text)),
+        title: Row(
+          children: [
+            if (kind.isNotEmpty)
+              Container(
+                margin: const EdgeInsets.only(right: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(color: pal.chipBg, borderRadius: BorderRadius.circular(4)),
+                child: Text(kind, style: TextStyle(fontSize: 11, color: pal.text)),
+              ),
+            Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text))),
+          ],
+        ),
         subtitle: subtitle.isNotEmpty
             ? Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500))
             : null,

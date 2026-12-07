@@ -165,6 +165,14 @@ class AgentApi {
     return list.whereType<Map<String, dynamic>>().toList();
   }
 
+  /// 按 sessionId 拉任意会话历史（定时/任务会话点开只读）：GET /device/session/history?sid=
+  Future<List<Map<String, dynamic>>> sessionHistory(String sid) async {
+    final v = await _call('GET', '/device/session/history', extraQ: '&sid=$sid');
+    final list = v['messages'];
+    if (list is! List) return const [];
+    return list.whereType<Map<String, dynamic>>().toList();
+  }
+
   /// 群列表：GET /device/groups?id=&token= → { ok, groups:[{id,name,avatar,memberCount}] }
   Future<List<GroupInfo>> listGroups() async {
     final v = await _call('GET', '/device/groups');
@@ -221,10 +229,13 @@ class RecentSession {
   final String sessionId;
   final String title;
   final int updatedAt;
-  final String sessionType; // agent | group
-  final String status; // 群行运行态 running/idle（后端 group 分支返回）
+  final String sessionType; // agent | group | task | cron
+  final String status; // 运行态 running/idle（后端返回）
 
   bool get isGroup => sessionType == 'group';
+  bool get isTask => sessionType == 'task';
+  bool get isCron => sessionType == 'cron';
+  bool get isManaged => isTask || isCron; // 定时/任务会话：不可设为主会话，点开走只读历史页
 
   static RecentSession fromJson(Map<String, dynamic> v) {
     return RecentSession(
