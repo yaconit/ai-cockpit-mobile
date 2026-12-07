@@ -12,7 +12,8 @@ AI驾驶舱的 Android 移动端客户端。把手机作为一台「终端设备
 - **员工 / 群聊 / 项目**：选择对接的员工，支持群聊与项目切换。
 - **静音省流**：静音时上行 mute 帧，网关跳过 TTS 合成与 PCM 下行，仅保留字幕。
 - **后台保活**：前台服务 + Doze 白名单，防止 Android/MIUI 后台杀掉连接。
-- **AI 驱动设备能力**：助手可经网关下行 cmd 帧驱动手机发短信、拨号、读取短信库（含验证码）。能力由设备 hello 首帧上报的 caps（`send_sms`/`dial`/`list_sms`）经网关闸门放行；发短信在 MIUI 上会弹系统确认框（非默认短信 App 限制）。
+- **AI 驱动设备能力**：助手可经网关下行 cmd 帧驱动手机发短信、拨号、读取短信库（含验证码）、读写通讯录、无障碍操控手机（读屏/点击/滑动/输入/启动 App）。能力由设备 hello 首帧上报的 caps（`send_sms`/`dial`/`list_sms`/`contacts`/`contacts_write`/`phone_control`）经网关闸门放行；发短信在 MIUI 上会弹系统确认框（非默认短信 App 限制）。
+- **通话状态显示**：原生 `TelephonyCallback`（Android 12+）监听本机通话状态（响铃/已接通/挂断），经 EventChannel 推给 App 顶部状态条实时显示。仅监听状态，不含通话音频（系统禁止第三方 App 访问通话音频流，故无法录音/转写通话内容）。需 `READ_PHONE_STATE` 权限。
 - **可选 P2P 隧道**：基于 Tailscale 协议族（tsnet），用户自备控制面（Tailscale 官方或自建 Headscale），实现外网远程接入；默认不内置任何隧道，纯局域网直连。
 
 ## 技术栈
