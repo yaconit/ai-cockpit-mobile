@@ -170,6 +170,14 @@ extension IotFrames on IotDeviceClient {
         final on = (v['on'] as bool?) ?? false;
         if (compacting != on) { compacting = on; _notify(); }
         break;
+      case 'agents_changed':
+        // core 广播：任意员工运行态变化，列表页据此刷新状态。
+        onAgentsChanged?.call();
+        break;
+      case 'project_switch':
+        // core 广播：全局激活项目变化（PC 端切了项目），移动端刷新列表与会话。
+        onProjectSwitch?.call();
+        break;
       case 'err':
         break;
     }

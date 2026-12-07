@@ -17,10 +17,10 @@ class ProjectListPage extends StatefulWidget {
   final VoidCallback? onProjectSwitched;
 
   @override
-  State<ProjectListPage> createState() => _ProjectListPageState();
+  State<ProjectListPage> createState() => ProjectListPageState();
 }
 
-class _ProjectListPageState extends State<ProjectListPage> {
+class ProjectListPageState extends State<ProjectListPage> {
   List<ProjectInfo> _projects = const [];
   bool _loading = true;
   String _err = '';
@@ -33,6 +33,8 @@ class _ProjectListPageState extends State<ProjectListPage> {
   }
 
   Future<AgentApi?> _mkApi() async => resolveListApi(widget.host);
+
+  Future<void> refresh() => _load();
 
   Future<void> _load() async {
     final api = await _mkApi();

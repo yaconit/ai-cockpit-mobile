@@ -37,17 +37,13 @@ class SessionListPageState extends State<SessionListPage> {
     super.initState();
     _loadReadAt();
     _load();
-    // 状态实时刷新：定时轮询（IndexedStack 下本页常驻，轮询保持运行/空闲徽标新鲜）。
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) { if (!_loading) _load(); });
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
     super.dispose();
   }
 
-  Timer? _timer;
   bool _busy = false;
 
   Future<void> refresh() => _load();

@@ -33,17 +33,13 @@ class AgentListPageState extends State<AgentListPage> {
   void initState() {
     super.initState();
     _load();
-    // 状态实时刷新：定时轮询（IndexedStack 下本页常驻，轮询保持运行/空闲徽标新鲜）。
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) { if (!_busy) _load(); });
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
     super.dispose();
   }
 
-  Timer? _timer;
   bool _busy = false;
 
   // 外部（切项目后）主动刷新员工列表。

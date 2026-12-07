@@ -40,6 +40,8 @@ class IotDeviceClient {
     required this.token,
     this.caps = const ['volume', 'state', 'think', 'send_sms', 'dial', 'list_sms', 'phone_control', 'contacts', 'contacts_write'],
     this.onAuthFail,
+    this.onAgentsChanged,
+    this.onProjectSwitch,
     List<ChatItem>? sharedChatItems,
   }) : chatItems = sharedChatItems ?? <ChatItem>[];
 
@@ -50,6 +52,10 @@ class IotDeviceClient {
   final List<String> caps;
   // 鉴权失败（凭证无效）时回调一次（UI 提示重新配对）。
   final void Function()? onAuthFail;
+  // core 广播 agents_changed 帧（任意员工运行态变化）时回调：列表页据此刷新状态。
+  final void Function()? onAgentsChanged;
+  // core 推 project_switch 帧（PC 端切换了全局激活项目）时回调：main 刷新会话 + 通知列表刷新。
+  final void Function()? onProjectSwitch;
 
   WebSocketChannel? _ws;
   StreamSubscription? _sub;

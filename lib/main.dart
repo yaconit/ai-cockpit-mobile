@@ -62,12 +62,15 @@ class CockpitMobileApp extends StatelessWidget {
 }
 
 class DevicePage extends StatefulWidget {
-  const DevicePage({super.key, this.fromList = false, this.onBack});
+  const DevicePage({super.key, this.fromList = false, this.onBack, this.onAgentsChanged, this.onProjectSwitch});
   // fromList=true：从员工列表进入。连接引导页（扫码配网）只在 App 启动时弹，
   // 这里连不上只显示连接状态 + 返回，不再弹扫码引导。
   final bool fromList;
   // onBack：fromList 时顶部返回按钮回调（壳层隐藏聊天页）。
   final VoidCallback? onBack;
+  // onAgentsChanged/onProjectSwitch：收到 ws 广播帧时通知壳层刷新列表/会话。
+  final VoidCallback? onAgentsChanged;
+  final VoidCallback? onProjectSwitch;
   @override
   State<DevicePage> createState() => DevicePageState();
 }
@@ -100,7 +103,6 @@ class DevicePageState extends State<DevicePage>
   bool _sessionActive = false;
   bool _speaking = false;
   late final AnimationController _pulse;
-  Timer? _statusTimer;
   // 前台/后台跟踪：后台时 AI 一轮完成走系统通知。
   bool _foreground = true;
   String _lastRunStatus = '';
@@ -143,8 +145,7 @@ class DevicePageState extends State<DevicePage>
     if (_cfgToken.isNotEmpty) _token.text = _cfgToken;
     _watcher = NetworkWatcher(onReconnect: _netReconnect)..start();
     NotifService.instance.init();
-    // 顶部运行态与列表同源：每 5s 拉 currentAgent.status 刷新（ws agent_status 只在变化时推一次，易漏/滞后）。
-    _statusTimer = Timer.periodic(const Duration(seconds: 5), (_) => _refreshStatus());
+    // 顶部运行态由 ws agent_status 帧驱动（core 状态变化时推）；重连回灌由 _loadAgent 覆盖。不再轮询。
     _load();
   }
 
@@ -263,6 +264,8 @@ class DevicePageState extends State<DevicePage>
       deviceId: _id.text.trim(),
       token: _token.text.trim(),
       onAuthFail: () => _snack('网关凭证无效，需重新扫码配对'),
+      onAgentsChanged: () => widget.onAgentsChanged?.call(),
+      onProjectSwitch: () => widget.onProjectSwitch?.call(),
       sharedChatItems: _chatItems,
     );
     _sub = c.changes.listen((cli) {
@@ -580,7 +583,6 @@ class DevicePageState extends State<DevicePage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _statusTimer?.cancel();
     _watcher?.dispose();
     _pulse.dispose();
     _sub?.cancel();

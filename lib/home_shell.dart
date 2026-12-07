@@ -26,6 +26,7 @@ class _HomeShellState extends State<HomeShell> {
   final GlobalKey<DevicePageState> _chatKey = GlobalKey<DevicePageState>();
   final GlobalKey<SessionListPageState> _sessionKey = GlobalKey<SessionListPageState>();
   final GlobalKey<AgentListPageState> _agentKey = GlobalKey<AgentListPageState>();
+  final GlobalKey<ProjectListPageState> _projectKey = GlobalKey<ProjectListPageState>();
   bool _chatVisible = false;
   // 进入聊天页前所在的底部标签（0=会话 / 1=员工）：退出聊天页时回到该标签。
   int _chatReturnIndex = 1;
@@ -97,12 +98,27 @@ class _HomeShellState extends State<HomeShell> {
           // 员工标签：底层常驻聊天页（持有连接），上层员工列表；点员工切绑定并显示聊天页。
           Stack(
             children: [
-              DevicePage(key: _chatKey, fromList: true, onBack: _closeChat),
+              DevicePage(
+                key: _chatKey,
+                fromList: true,
+                onBack: _closeChat,
+                onAgentsChanged: () {
+                  _sessionKey.currentState?.refresh();
+                  _agentKey.currentState?.refresh();
+                },
+                onProjectSwitch: () {
+                  _sessionKey.currentState?.refresh();
+                  _agentKey.currentState?.refresh();
+                  _projectKey.currentState?.refresh();
+                  _chatKey.currentState?.refreshSession();
+                },
+              ),
               if (!_chatVisible)
                 AgentListPage(key: _agentKey, onSelect: _openEmployee, host: () => _chatKey.currentState),
             ],
           ),
           ProjectListPage(
+            key: _projectKey,
             host: () => _chatKey.currentState,
             onProjectSwitched: () {
               _sessionKey.currentState?.refresh();
