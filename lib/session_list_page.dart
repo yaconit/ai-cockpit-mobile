@@ -189,7 +189,7 @@ class SessionListPageState extends State<SessionListPage> {
                               pal,
                               avatar: buildAgentAvatar(a, 40, kSeed, resolveAvatarUrl(a.avatar, _host, _port)),
                               title: a.name.isEmpty ? a.id : a.name,
-                              subtitle: '',
+                              subtitle: a.roleName,
                               kind: label,
                               status: s.status,
                               unread: s.updatedAt > (_readAt[key] ?? s.updatedAt),
@@ -236,14 +236,14 @@ class SessionListPageState extends State<SessionListPage> {
             : avatar,
         title: Row(
           children: [
+            Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text))),
             if (kind.isNotEmpty)
               Container(
-                margin: const EdgeInsets.only(right: 6),
+                margin: const EdgeInsets.only(left: 6),
                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                 decoration: BoxDecoration(color: pal.chipBg, borderRadius: BorderRadius.circular(4)),
                 child: Text(kind, style: TextStyle(fontSize: 11, color: pal.text)),
               ),
-            Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text))),
           ],
         ),
         subtitle: subtitle.isNotEmpty
