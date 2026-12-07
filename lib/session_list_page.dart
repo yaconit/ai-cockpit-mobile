@@ -185,7 +185,7 @@ class SessionListPageState extends State<SessionListPage> {
                           if (a == null) return const SizedBox.shrink();
                           final key = _skey(s);
                           // 当前正在看的会话不显红点（激活态）。
-                          final activeId = widget.host()?.activeAgentId ?? '';
+                          final activeId = widget.host?.call()?.activeAgentId ?? '';
                           final isActive = activeId.isNotEmpty && s.agentId == activeId;
                           return _row(
                             pal,
