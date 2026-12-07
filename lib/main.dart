@@ -437,6 +437,8 @@ class DevicePageState extends State<DevicePage>
 
   // 壳层（员工列表）点员工切绑定：复用本页已建连接，不重连。
   Future<void> bindFromList(AgentInfo a) async {
+    // 切会话：清空输入框草稿（不跨会话残留）。
+    _text.clear();
     // 切员工：局部静音按全局默认重置。
     _ttsMuted = _globalMuted;
     _client?.setMuted(_globalMuted);
