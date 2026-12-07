@@ -11,13 +11,19 @@ class NotifService {
 
   static const String _channelId = 'cockpit_agent_done';
 
+  // 通知点击回调：payload=agentId，由 HomeShell 注册，点通知直接打开该员工会话。
+  void Function(String agentId)? onOpenAgent;
+
   Future<void> init() async {
     if (_ready) return;
     // Android 13+ 发通知需运行时授权 POST_NOTIFICATIONS。
     await Permission.notification.request();
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     const settings = InitializationSettings(android: android);
-    await _plugin.initialize(settings, onDidReceiveNotificationResponse: null);
+    await _plugin.initialize(settings, onDidReceiveNotificationResponse: (resp) {
+      final p = resp.payload;
+      if (p != null && p.isNotEmpty) onOpenAgent?.call(p);
+    });
     final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     await androidPlugin?.createNotificationChannel(const AndroidNotificationChannel(
@@ -29,7 +35,7 @@ class NotifService {
     _ready = true;
   }
 
-  Future<void> showDone(String title, String body) async {
+  Future<void> showDone(String title, String body, {String agentId = ''}) async {
     if (!_ready) await init();
     final android = AndroidNotificationDetails(
       _channelId,
@@ -43,6 +49,7 @@ class NotifService {
       title,
       body,
       NotificationDetails(android: android),
+      payload: agentId,
     );
   }
 }

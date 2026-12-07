@@ -292,7 +292,7 @@ class DevicePageState extends State<DevicePage>
       debugPrint('[NOTIF] run=$run last=$_lastRunStatus fg=$_foreground');
       if (_lastRunStatus == 'running' && run == 'idle' && !_foreground) {
         final name = _agent?.name ?? 'AI 员工';
-        NotifService.instance.showDone('$name 已完成', '回复已生成，点击查看');
+        NotifService.instance.showDone('$name 已完成', '回复已生成，点击查看', agentId: _agent?.id ?? '');
       }
       _lastRunStatus = run;
     });
@@ -477,6 +477,14 @@ class DevicePageState extends State<DevicePage>
   // shell 通知会话页激活/退出（进聊天页 true，离开/切走 false）。
   // 当前激活会话的 agentId（仅聊天页激活时非空）：供会话列表红点排除当前正在看的会话。
   String get activeAgentId => _chatActive ? (_agent?.id ?? '') : '';
+
+  // 按 id 找已加载的员工列表里的 AgentInfo（供通知点击跳转对应会话）。
+  AgentInfo? findAgentById(String id) {
+    for (final a in _agents) {
+      if (a.id == id) return a;
+    }
+    return null;
+  }
 
   void setChatActive(bool active) {
     if (_chatActive == active) return;

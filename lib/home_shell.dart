@@ -5,6 +5,7 @@ import 'agent_list_page.dart';
 import 'conn_diag.dart';
 import 'group_chat_page.dart';
 import 'main.dart';
+import 'notif_service.dart';
 import 'project_list_page.dart';
 import 'session_list_page.dart';
 import 'settings_page.dart';
@@ -28,6 +29,20 @@ class _HomeShellState extends State<HomeShell> {
   bool _chatVisible = false;
   // 进入聊天页前所在的底部标签（0=会话 / 1=员工）：退出聊天页时回到该标签。
   int _chatReturnIndex = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    // 点「完成」通知直接打开对应员工会话（payload=agentId）。
+    NotifService.instance.onOpenAgent = (agentId) {
+      if (!mounted) return;
+      final st = _chatKey.currentState;
+      final a = st?.findAgentById(agentId);
+      if (a != null) {
+        _openEmployee(a);
+      }
+    };
+  }
 
   void _openEmployee(AgentInfo a) {
     final st = _chatKey.currentState;
