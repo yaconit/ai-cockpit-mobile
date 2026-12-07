@@ -437,6 +437,8 @@ class DevicePageState extends State<DevicePage>
 
   // 壳层（员工列表）点员工切绑定：复用本页已建连接，不重连。
   Future<void> bindFromList(AgentInfo a) async {
+    // 切回当前已绑的同一员工：不 abort、不清空气泡、不重绑。否则会把还在跑的推理中断（切出再切回同一会话“中断”根因）。
+    if (_agent?.id == a.id && _client != null) return;
     // 切会话：清空输入框草稿（不跨会话残留）。
     _text.clear();
     // 切员工：局部静音按全局默认重置。
