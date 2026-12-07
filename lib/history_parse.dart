@@ -1,0 +1,109 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'chat_item.dart';
+
+// 后端历史 rows → ChatItem 列表的单一解析口径（普通会话 loadHistory 与定时/任务/心跳只读页共用）。
+// content 含 [[IMG:n]] 占位符（图片本体在 images 字段 base64）与字面 MEDIA:<本地路径> 行；
+// mediaUrl 闭包把本地路径转成可访问 URL（各调用方按自己的网关/凭证拼）。
+
+final RegExp _imgMark = RegExp(r'\[\[IMG:(\d+)\]\]');
+final RegExp _mediaRe = RegExp(r'MEDIA:(.*)');
+const Set<String> _imgExt = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'};
+const Set<String> _audioExt = {'wav', 'mp3', 'm4a', 'aac', 'ogg', 'flac'};
+const Set<String> _videoExt = {'mp4', 'mov', 'webm', 'mkv', 'avi'};
+
+List<ChatItem> parseHistoryRows(
+    List<Map<String, dynamic>> rows, String Function(String path) mediaUrl) {
+  final out = <ChatItem>[];
+  for (final r in rows) {
+    final role = (r['role'] ?? '').toString();
+    if (role != 'user' && role != 'assistant') continue;
+    final content = (r['content'] ?? '').toString();
+    final isUser = role == 'user';
+    final rseq = (r['seq'] as num?)?.toInt() ?? -1;
+    final images = (r['images'] as List?)?.whereType<Map>().toList() ?? const [];
+    if (images.isEmpty) {
+      final cleaned = content.replaceAll(_imgMark, '').trim();
+      _emitText(cleaned, isUser, out, rseq, mediaUrl);
+      continue;
+    }
+    var last = 0;
+    for (final m in _imgMark.allMatches(content)) {
+      final seg = content.substring(last, m.start).trim();
+      _emitText(seg, isUser, out, rseq, mediaUrl);
+      last = m.end;
+      final idx = int.tryParse(m.group(1) ?? '') ?? -1;
+      if (idx < 0 || idx >= images.length) continue;
+      final bytes = _decodeImgData((images[idx]['data'] ?? '').toString());
+      if (bytes != null) out.add(ChatItem.image(bytes, isUser: isUser)..seq = rseq);
+    }
+    final tail = content.substring(last).replaceAll(_imgMark, '').trim();
+    _emitText(tail, isUser, out, rseq, mediaUrl);
+  }
+  return out;
+}
+
+void _emitText(String seg, bool isUser, List<ChatItem> out, int seq,
+    String Function(String path) mediaUrl) {
+  if (seg.isEmpty) return;
+  final buf = <String>[];
+  void flush() {
+    if (buf.isEmpty) return;
+    final t = buf.join('\n').trim();
+    if (t.isNotEmpty) out.add(ChatItem.text(t, isUser: isUser)..seq = seq);
+    buf.clear();
+  }
+  for (final line in seg.split('\n')) {
+    final m = _mediaRe.firstMatch(line);
+    if (m == null) {
+      buf.add(line);
+      continue;
+    }
+    final before = line.substring(0, m.start).trim();
+    if (before.isNotEmpty) buf.add(before);
+    flush();
+    final path = m.group(1)?.trim() ?? '';
+    if (path.isEmpty) continue;
+    switch (_mediaKind(path)) {
+      case 'img':
+        out.add(ChatItem.imageUrl(mediaUrl(path), isUser: isUser)..seq = seq);
+      case 'audio':
+        out.add(ChatItem.audioUrl(mediaUrl(path), isUser: isUser)..seq = seq);
+      case 'video':
+        out.add(ChatItem.video(mediaUrl(path))..seq = seq);
+      default:
+        out.add(ChatItem.fileUrl(_fileName(path), mediaUrl(path), isUser: isUser)..seq = seq);
+    }
+  }
+  flush();
+}
+
+String _mediaKind(String path) {
+  final q = path.indexOf('?');
+  final p = q >= 0 ? path.substring(0, q) : path;
+  final ext = p.contains('.') ? p.substring(p.lastIndexOf('.') + 1).toLowerCase() : '';
+  if (_imgExt.contains(ext)) return 'img';
+  if (_audioExt.contains(ext)) return 'audio';
+  if (_videoExt.contains(ext)) return 'video';
+  return 'none';
+}
+
+String _fileName(String path) {
+  final q = path.indexOf('?');
+  final p = q >= 0 ? path.substring(0, q) : path;
+  final seg = p.split(RegExp(r'[\\/]')).last;
+  return seg.isEmpty ? path : seg;
+}
+
+Uint8List? _decodeImgData(String data) {
+  var s = data.trim();
+  if (s.isEmpty) return null;
+  final comma = s.indexOf('base64,');
+  if (comma >= 0) s = s.substring(comma + 7);
+  try {
+    return base64Decode(s);
+  } catch (_) {
+    return null;
+  }
+}

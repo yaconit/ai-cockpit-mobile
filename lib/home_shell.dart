@@ -9,7 +9,6 @@ import 'main.dart';
 import 'notif_service.dart';
 import 'project_list_page.dart';
 import 'session_list_page.dart';
-import 'session_view_page.dart';
 import 'settings_page.dart';
 
 /// 首页壳：底部四标签（会话 / 员工 / 项目 / 设置），仿微信底部栏。
@@ -67,7 +66,7 @@ class _HomeShellState extends State<HomeShell> {
 
   // 群聊天页：复用常驻连接（host 提供 DevicePageState）。群聊不语音播报；打开群聊时
   // 单聊页被盖住（不可见），client 应视为未激活（不推不播）。
-  // 定时/任务会话：按 sessionId 拉只读历史页（不可发消息）。
+  // 定时/任务/心跳会话：用同一聊天页（DevicePage）只读模式打开（按 sessionId 拉历史、不连 ws、不显输入栏）。
   Future<void> _openSession(RecentSession s) async {
     final st = _chatKey.currentState;
     final api = await resolveListApi(() => st);
@@ -75,7 +74,12 @@ class _HomeShellState extends State<HomeShell> {
     final a = st?.findAgentById(s.agentId);
     if (!mounted) return;
     Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => SessionViewPage(session: s, api: api, agent: a),
+      builder: (_) => DevicePage(
+        fromList: true,
+        readonlySession: s,
+        readonlyApi: api,
+        readonlyAgent: a,
+      ),
     ));
   }
 
