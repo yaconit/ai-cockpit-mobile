@@ -5,6 +5,7 @@ import 'conn_diag.dart';
 import 'list_api.dart';
 import 'main.dart';
 import 'theme_colors.dart';
+import 'top_toast.dart';
 
 /// 首页「项目」标签：项目列表（名称 + 描述 + 状态徽标）。点项目切换当前项目。
 /// 凭证从 SharedPreferences 读（与配网下发同源）。
@@ -59,10 +60,10 @@ class _ProjectListPageState extends State<ProjectListPage> {
       await _load();
       if (mounted) {
         setState(() => _currentId = p.id);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已切换到「${p.name}」')));
+        showTopToast(context, '已切换到「${p.name}」');
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('切换失败：$e')));
+      if (mounted) showTopToast(context, '切换失败：$e');
     }
   }
 
