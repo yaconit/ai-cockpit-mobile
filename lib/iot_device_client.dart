@@ -23,6 +23,7 @@ part 'iot_frames.dart';
 part 'iot_group.dart';
 part 'iot_upload.dart';
 part 'iot_cmd.dart';
+part 'iot_call.dart';
 
 enum ConnState { idle, connecting, online, offline }
 
@@ -101,6 +102,10 @@ class IotDeviceClient {
   bool ttsMuted = false;
   int volume = 100;
 
+  /// 通话状态（原生 TelephonyCallback 推）：idle / ringing / offhook。
+  String callState = 'idle';
+  StreamSubscription<dynamic>? _callSub;
+
   /// 连续对话：true = 静音自动收束 + 答完自动续听（对齐 ESP32）
   bool continuous = true;
   /// 连续会话是否开启（用户点麦克风开、再点关；关后不再采集）
@@ -175,6 +180,7 @@ class IotDeviceClient {
       // 重连后补发当前静音态（网关默认非静音，不补会照推 PCM）。
       if (ttsMuted) _send({'t': 'mute', 'on': true});
       _startProbe();
+      this._startCallMonitor();
       this._startPlayLoop();
       // 重连成功：若连续会话仍开启，恢复聆听
       if (continuous && sessionActive && !recording) {
@@ -635,6 +641,7 @@ class IotDeviceClient {
     _probeTimer?.cancel();
     _segFlushTimer?.cancel();
     _hlClearTimer?.cancel();
+    await _callSub?.cancel();
     await _recSub?.cancel();
     await _sub?.cancel();
     // 后台切回前台时 ws 常半开（MIUI 挂起 socket，对端不发 close 帧），sink.close() 的 Future

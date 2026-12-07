@@ -7,9 +7,14 @@ import android.os.Bundle
 import android.telephony.SmsManager
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyManager
 import android.telecom.TelecomManager
+import android.os.Build
+import androidx.annotation.RequiresApi
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
@@ -17,6 +22,10 @@ class MainActivity : FlutterActivity() {
     // start 调用挂起的 MethodChannel result（授权后才起 service 并 complete）。
     private var pendingStart: MethodChannel.Result? = null
     private var pendingCfg: PendingCfg? = null
+
+    // 通话状态监听：原生 TelephonyCallback 把 IDLE/RINGING/OFFHOOK 推给 Dart。
+    private var callSink: EventChannel.EventSink? = null
+    private var telephonyCallback: Any? = null
 
     private data class PendingCfg(
         val loginServer: String,
@@ -163,6 +172,20 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, CALL_EVENT_CHANNEL).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    callSink = events
+                    registerCallMonitor()
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    unregisterCallMonitor()
+                    callSink = null
+                }
+            }
+        )
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PHONE_CHANNEL).setMethodCallHandler { call, result ->
             val svc = CockpitAccessibilityService.instance
@@ -457,10 +480,45 @@ class MainActivity : FlutterActivity() {
         try { stateDirFile(ownerId).deleteRecursively() } catch (_: Exception) {}
     }
 
+    @RequiresApi(Build.VERSION_CODES.S)
+    private inner class CallStateCallback : TelephonyCallback(), TelephonyCallback.CallStateListener {
+        override fun onCallStateChanged(state: Int) {
+            val s = when (state) {
+                TelephonyManager.CALL_STATE_RINGING -> "ringing"
+                TelephonyManager.CALL_STATE_OFFHOOK -> "offhook"
+                TelephonyManager.CALL_STATE_IDLE -> "idle"
+                else -> "unknown"
+            }
+            runOnUiThread {
+                try { callSink?.success(mapOf("state" to s)) } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private fun registerCallMonitor() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        try {
+            val tm = getSystemService(TelephonyManager::class.java) ?: return
+            val cb = CallStateCallback()
+            telephonyCallback = cb
+            tm.registerTelephonyCallback(mainExecutor, cb as TelephonyCallback)
+        } catch (_: Exception) {}
+    }
+
+    private fun unregisterCallMonitor() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        try {
+            val tm = getSystemService(TelephonyManager::class.java) ?: return
+            (telephonyCallback as? TelephonyCallback)?.let { tm.unregisterTelephonyCallback(it) }
+        } catch (_: Exception) {}
+        telephonyCallback = null
+    }
+
     companion object {
         const val CHANNEL = "com.cockpit/cockpit/tsnet"
         private const val SIM_CHANNEL = "com.cockpit/cockpit/sim"
         private const val PHONE_CHANNEL = "com.cockpit/cockpit/phone"
+        private const val CALL_EVENT_CHANNEL = "com.cockpit/cockpit/call_events"
         private const val VPN_REQ = 0x5c01
     }
 }

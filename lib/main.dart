@@ -286,6 +286,7 @@ class DevicePageState extends State<DevicePage>
       }
       // 一轮完成（running→idle）且 App 在后台：发系统通知提醒主公。
       final run = cli.agentRunStatus.trim().toLowerCase();
+      debugPrint('[NOTIF] run=$run last=$_lastRunStatus fg=$_foreground');
       if (_lastRunStatus == 'running' && run == 'idle' && !_foreground) {
         final name = _agent?.name ?? 'AI 员工';
         NotifService.instance.showDone('$name 已完成', '回复已生成，点击查看');
@@ -638,6 +639,7 @@ class DevicePageState extends State<DevicePage>
   Widget _buildConnected() {
     return Column(
       children: [
+        _callBanner(),
         Expanded(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
@@ -654,6 +656,27 @@ class DevicePageState extends State<DevicePage>
           child: SafeArea(top: false, child: _bottomActions()),
         ),
       ],
+    );
+  }
+
+  // 通话状态条：原生 TelephonyCallback 推 ringing/offhook 时显示，idle 时不占位。
+  Widget _callBanner() {
+    final cs = _client?.callState ?? 'idle';
+    if (cs == 'idle') return const SizedBox.shrink();
+    final ringing = cs == 'ringing';
+    final label = ringing ? '通话中：响铃' : '通话中：已接通';
+    final color = ringing ? const Color(0xFFFFB300) : const Color(0xFF2E7D32);
+    return Container(
+      width: double.infinity,
+      color: color,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          const Icon(Icons.call, color: Colors.white, size: 18),
+          const SizedBox(width: 8),
+          Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+        ],
+      ),
     );
   }
 
