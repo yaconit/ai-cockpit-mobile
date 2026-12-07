@@ -504,6 +504,11 @@ class IotDeviceClient {
     return r;
   }
 
+  /// 回到会话：解除打断态恢复接收本轮后续播报（旧轮段已被 stopSpeaking 的 _playGen++ 作废）。
+  void resumePlayback() {
+    _interrupted = false;
+  }
+
   /// 发新消息/起新一轮上行：彻底作废上一轮所有残留语音段（含停止后、发新消息前才到达的旧轮段），
   /// 再解除打断态恢复接收本轮播报。仅 _interrupted=false 不够：stopSpeaking 的 _playGen++ 只作废
   /// 当时已入队的段，网关后续推来的旧轮段用当前 gen，发新消息不复位 gen 就会被接着播。

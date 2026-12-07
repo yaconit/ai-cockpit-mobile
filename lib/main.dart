@@ -478,7 +478,16 @@ class DevicePageState extends State<DevicePage>
   void setChatActive(bool active) {
     if (_chatActive == active) return;
     _chatActive = active;
+    if (!active) {
+      // 退出会话：除发 mute on 停服务端推，还本地立即停播（停当前段+清已入队未播段），
+      // 否则已推到本地的旧段会继续播完。
+      _client?.stopSpeaking();
+    }
     _applyMute();
+    if (active) {
+      // 回到会话：解除打断态，让本轮新推的段能播（旧轮段已被 stopSpeaking 的 _playGen++ 作废，不会重播）。
+      _client?.resumePlayback();
+    }
   }
   // 聊天页局部开关：只改本页 client，不动全局默认。
   void toggleTtsFromSettings() => _toggleTts();
