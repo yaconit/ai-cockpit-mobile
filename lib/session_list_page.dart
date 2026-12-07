@@ -196,9 +196,9 @@ class SessionListPageState extends State<SessionListPage> {
                               onTap: () { _markRead(key, s.updatedAt); widget.onOpenSession?.call(s); },
                             );
                           }
-                          // 当前正在看的会话不显红点（激活态）。
-                          final activeId = widget.host?.call()?.activeAgentId ?? '';
-                          final isActive = activeId.isNotEmpty && s.agentId == activeId;
+                          // 当前绑定会话（一直在聊、消息都看到）不显红点，不依赖聊天页是否可见。
+                          final boundId = widget.host?.call()?.boundAgentId ?? '';
+                          final isActive = boundId.isNotEmpty && s.agentId == boundId;
                           return _row(
                             pal,
                             avatar: buildAgentAvatar(a, 40, kSeed, resolveAvatarUrl(a.avatar, _host, _port)),

@@ -498,6 +498,8 @@ class DevicePageState extends State<DevicePage>
   // shell 通知会话页激活/退出（进聊天页 true，离开/切走 false）。
   // 当前激活会话的 agentId（仅聊天页激活时非空）：供会话列表红点排除当前正在看的会话。
   String get activeAgentId => _chatActive ? (_agent?.id ?? '') : '';
+  // 当前绑定员工 id（不依赖聊天页是否可见）：正在聊的会话，列表里该行永远不算未读。
+  String get boundAgentId => _agent?.id ?? '';
 
   // 按 id 找已加载的员工列表里的 AgentInfo（供通知点击跳转对应会话）。
   AgentInfo? findAgentById(String id) {
