@@ -433,6 +433,10 @@ class DevicePageState extends State<DevicePage>
     _client?.setMuted(_globalMuted);
     final api = _api ?? _mkApi();
     if (!api.configured) return;
+    // 切前先停旧员工正在跑的轮（此时 route 还是旧员工）：否则旧轮推理/合成会继续推 subtitle/PCM
+    // 污染新员工会话（窜台 + 播报残留）。stopSpeaking 停本地播放，abort 停网关旧轮。
+    _client?.stopSpeaking();
+    try { await api.abort(); } catch (_) {}
     await _bindAgent(api, a);
   }
 
