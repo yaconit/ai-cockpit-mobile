@@ -35,12 +35,12 @@ extension IotHistory on IotDeviceClient {
 
   /// 把后端历史消息灌进气泡（按 role：user→右气泡，其余→左气泡；tool/system 跳过）。
   /// 图片消息正文 content 存 [[IMG:n]] 占位符，图片本体在 images 字段（{mimeType,url,data}，data=base64）。
-  void loadHistory(List<Map<String, dynamic>> rows, {bool force = false}) {
+  void loadHistory(List<Map<String, dynamic>> rows, {bool force = false, bool replace = false}) {
     // 实时流正在生成本轮（running）且本地已有内容时才不合并历史：避免服务端落库全文与实时流 partial
     // 对同一条消息各留一份。冷启动/本地 chatItems 为空时不存在重复风险，必须加载历史（否则界面空）。
     // force=true：重连补历史专用——本地 chatItems 是上次连接留下的（非本轮实时 partial），
     // 合并去重已按 seq 去重不会重复，必须跳过本守卫补回后台期间网关侧新产生的消息。
-    if (!force && agentRunStatus == 'running' && chatItems.isNotEmpty) return;
+    if (!force && !replace && agentRunStatus == 'running' && chatItems.isNotEmpty) return;
     // 合并而非 clear 重拉：服务端全量 + 本地未落库尾部（切后台期间刚发的）。
     // 去重口径：服务端 row 有 seq 但本地发送无 seq、user_text 回推不带 seq，两端无共同稳定 id，
     // 只能按内容签名去重（文本精确，图片/媒体按字节长度/url 近似）。
@@ -108,8 +108,12 @@ extension IotHistory on IotDeviceClient {
       final s = _itemSig(it);
       return s.isNotEmpty && serverSig.contains(s);
     }
-    final localOnly = chatItems.where((it) => !isDup(it)).toList();
+    final localOnly = replace ? <ChatItem>[] : chatItems.where((it) => !isDup(it)).toList();
     debugPrint('[HIST] server=${deduped.length} local=${chatItems.length} localOnly=${localOnly.length}');
+    for (final it in localOnly) {
+      final n = _normText(it.text);
+      debugPrint('[LOCALONLY] seq=${it.seq} user=${it.isUser} len=${n.length} norm=${n.length < 30 ? n : n.substring(0, 30)}');
+    }
     chatItems
       ..clear()
       ..addAll(deduped)

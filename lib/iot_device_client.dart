@@ -393,7 +393,7 @@ class IotDeviceClient {
       if (rms >= _vadStartRms) {
         // 用户起句：若正在播报则立即打断（停当前段 + 作废旧段）。录音走 voiceCommunication 源（系统 AEC
         // 已消除喇叭里 AI 播报声被麦克风回采的残留），起句阈 rms 过阈基本为用户真人声，不会自打断循环。
-        if (_playing || speaking) unawaited(stopSpeaking());
+        if (_playing || speaking) { debugPrint('[BARGE] vad-start while playing -> stopSpeaking'); unawaited(stopSpeaking()); }
         _send({'t': 'talk_start', 'wake': ''});
         _inUtterance = true;
         _newBubblePending = true;

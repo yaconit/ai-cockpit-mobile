@@ -322,7 +322,7 @@ class DevicePageState extends State<DevicePage>
 
   // 拉取当前绑定员工（失败静默：网关未重启/未绑时卡片回退显示设备信息）
   bool _agentLoading = false;
-  Future<void> _loadAgent({bool forceHistory = false}) async {
+  Future<void> _loadAgent({bool forceHistory = false, bool replace = false}) async {
     if (_agentLoading) return;
     _agentLoading = true;
     try {
@@ -340,7 +340,7 @@ class DevicePageState extends State<DevicePage>
       }
       if (mounted) setState(() => _agent = a);
       _applyOutputRate(a);
-      if (a != null) await _loadHistory(api, force: forceHistory);
+      if (a != null) await _loadHistory(api, force: forceHistory, replace: replace);
     } catch (e) {
       debugPrint('[AGENT] currentAgent THROW $e');
     }
@@ -350,10 +350,10 @@ class DevicePageState extends State<DevicePage>
   }
 
   // 拉取当前员工主会话历史并灌进气泡（切员工/重连后恢复上下文）。
-  Future<void> _loadHistory(AgentApi api, {bool force = false}) async {
+  Future<void> _loadHistory(AgentApi api, {bool force = false, bool replace = false}) async {
     try {
       final rows = await api.history();
-      _client?.loadHistory(rows, force: force);
+      _client?.loadHistory(rows, force: force, replace: replace);
     } catch (_) {}
   }
 
@@ -439,9 +439,8 @@ class DevicePageState extends State<DevicePage>
   // 项目切换后刷新会话：清空气泡 + 重拉当前员工（按新激活项目）+ 重拉历史。
   // 后端语义：切项目影响后续新建会话归属；该员工在新项目下已有会话则回那条历史，没聊过开新上下文。
   Future<void> refreshSession() async {
-    _client?.clearChat();
-    if (mounted) setState(() {});
-    await _loadAgent(forceHistory: true);
+    // 不预先清空（避免空白闪烁），由 loadHistory 原子替换为新项目下该员工的历史。
+    await _loadAgent(forceHistory: true, replace: true);
   }
 
   // 群聊页复用常驻连接：暴露 client（订阅/发群文本/收 group_msg）与 api（群历史）。
@@ -513,9 +512,8 @@ class DevicePageState extends State<DevicePage>
       final fresh = await api.currentAgent();
       if (mounted) setState(() => _agent = fresh ?? a);
       _applyOutputRate(fresh ?? a);
-      // 切员工：加载该员工主会话的历史上下文
-      _client?.clearChat();
-      await _loadHistory(api);
+      // 切员工：不预先清空（避免先渲染空白再填的闪烁），由 loadHistory 拿到新员工历史后原子替换。
+      await _loadHistory(api, replace: true);
     } catch (e) {
       _snack('切换失败: $e');
     }

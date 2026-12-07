@@ -163,6 +163,7 @@ extension IotFrames on IotDeviceClient {
         final role = (v['role'] as String?)?.trim() ?? '';
         final sq = (v['seq'] as num?)?.toInt() ?? -1;
         if (sq >= 0) _markSeq(role, sq);
+        debugPrint('[ROWID] role=$role seq=$sq');
         break;
       case 'compacting':
         // 顶层压缩状态帧（core token_subscriber 转推 {"t":"compacting","on":bool}）：
