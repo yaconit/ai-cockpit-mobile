@@ -322,6 +322,7 @@ class DevicePageState extends State<DevicePage>
 
   // 拉取当前绑定员工（失败静默：网关未重启/未绑时卡片回退显示设备信息）
   bool _agentLoading = false;
+  bool _historyLoading = false;
   Future<void> _loadAgent({bool forceHistory = false, bool replace = false}) async {
     if (_agentLoading) return;
     _agentLoading = true;
@@ -351,10 +352,18 @@ class DevicePageState extends State<DevicePage>
 
   // 拉取当前员工主会话历史并灌进气泡（切员工/重连后恢复上下文）。
   Future<void> _loadHistory(AgentApi api, {bool force = false, bool replace = false}) async {
+    // replace=true（切员工/切项目）：先清空旧员工气泡（消除窜台），空窗期显「加载中…」占位（消除空白闪烁）。
+    if (replace) {
+      _historyLoading = true;
+      _client?.clearChat();
+      if (mounted) setState(() {});
+    }
     try {
       final rows = await api.history();
       _client?.loadHistory(rows, force: force, replace: replace);
     } catch (_) {}
+    _historyLoading = false;
+    if (mounted) setState(() {});
   }
 
   // 打断播报：停本地播放 + 通知网关只停本轮语音（stop_tts，不中止推理，会话与字幕继续）。
@@ -436,6 +445,10 @@ class DevicePageState extends State<DevicePage>
     // 切前先停旧员工正在跑的轮（此时 route 还是旧员工）：否则旧轮推理/合成会继续推 subtitle/PCM
     // 污染新员工会话（窜台 + 播报残留）。stopSpeaking 停本地播放，abort 停网关旧轮。
     _client?.stopSpeaking();
+    // 立即清空旧员工气泡 + 置加载态：从切换瞬间就显「加载中…」，消除网络卡时旧员工消息窜台空窗。
+    _historyLoading = true;
+    _client?.clearChat();
+    if (mounted) setState(() {});
     try { await api.abort(); } catch (_) {}
     await _bindAgent(api, a);
   }
@@ -748,7 +761,7 @@ class DevicePageState extends State<DevicePage>
       Phase.listening => '聆听中…请说话',
       Phase.offline => '已离线',
       Phase.connecting => '连接中…',
-      _ => '暂无消息',
+      _ => _historyLoading ? '加载中…' : '暂无消息',
     };
     return ChatArea(
       key: ValueKey(_agent?.id ?? 'none'),
