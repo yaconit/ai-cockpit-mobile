@@ -68,7 +68,9 @@ extension IotHistory on IotDeviceClient {
     for (final it in server) {
       if (it.isText && !it.isUser && deduped.isNotEmpty) {
         final prev = deduped.last;
-        if (prev.isText && !prev.isUser && prev.text == it.text) continue;
+        // 归一化相等（去空白/标点/下划线）：core 可能落库同内容但 markdown 符号不同的相邻 assistant
+        // 消息（如一条带 asr_engine_pc 下划线、一条去符号），精确相等拦不住。
+        if (prev.isText && !prev.isUser && _normText(prev.text) == _normText(it.text)) continue;
       }
       deduped.add(it);
     }
