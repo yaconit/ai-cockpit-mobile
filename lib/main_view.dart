@@ -57,16 +57,15 @@ extension MainView on DevicePageState {
             child: _chatArea(),
           ),
         ),
-        if (!readonly)
-          Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: ThemePalette.of(context).surface,
-              border: Border(top: BorderSide(color: ThemePalette.of(context).divider)),
-            ),
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            child: SafeArea(top: false, child: _bottomActions()),
+        Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: ThemePalette.of(context).surface,
+            border: Border(top: BorderSide(color: ThemePalette.of(context).divider)),
           ),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: SafeArea(top: false, child: _bottomActions()),
+        ),
       ],
     );
   }
@@ -126,7 +125,7 @@ extension MainView on DevicePageState {
       onTapVideo: _previewVideo,
       onTapImage: _previewImage,
       onTapAudio: (it) => _client?.toggleVoicePlayback(it),
-      mediaUrl: (p) => _client?.mediaUrl(p) ?? _readonlyMediaUrl(p),
+      mediaUrl: (p) => _client?.mediaUrl(p) ?? '',
       askAI: _askAI,
     );
   }

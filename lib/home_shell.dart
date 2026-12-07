@@ -46,9 +46,10 @@ class _HomeShellState extends State<HomeShell> {
     };
   }
 
-  void _openEmployee(AgentInfo a) {
+  void _openEmployee(AgentInfo a, {String badge = ''}) {
     final st = _chatKey.currentState;
     if (st != null) {
+      st.setSessionBadge(badge);
       st.bindFromList(a);
       st.setChatActive(true);
     }
@@ -66,21 +67,12 @@ class _HomeShellState extends State<HomeShell> {
 
   // 群聊天页：复用常驻连接（host 提供 DevicePageState）。群聊不语音播报；打开群聊时
   // 单聊页被盖住（不可见），client 应视为未激活（不推不播）。
-  // 定时/任务/心跳会话：用同一聊天页（DevicePage）只读模式打开（按 sessionId 拉历史、不连 ws、不显输入栏）。
-  Future<void> _openSession(RecentSession s) async {
+  // 定时/任务/心跳会话：等同打开该员工的普通聊天页（绑该员工、看 main 会话、能发消息），头部加类型徽标。
+  void _openSession(RecentSession s) {
     final st = _chatKey.currentState;
-    final api = await resolveListApi(() => st);
-    if (api == null || !api.configured) return;
-    final a = st?.findAgentById(s.agentId);
-    if (!mounted) return;
-    Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => DevicePage(
-        fromList: true,
-        readonlySession: s,
-        readonlyApi: api,
-        readonlyAgent: a,
-      ),
-    ));
+    final a = st?.findAgentById(s.agentId) ?? AgentInfo(id: s.agentId, name: '', avatar: '');
+    final badge = s.isCron ? '定时' : (s.isHeartbeat ? '心跳' : '任务');
+    _openEmployee(a, badge: badge);
   }
 
   void _openGroup(GroupInfo g) {

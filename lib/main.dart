@@ -12,7 +12,6 @@ import 'scan_page.dart';
 import 'video_player_page.dart';
 
 import 'agent_api.dart';
-import 'history_parse.dart';
 import 'site_auth.dart';
 import 'conn_diag.dart';
 import 'chat_input.dart';
@@ -64,11 +63,7 @@ class CockpitMobileApp extends StatelessWidget {
 }
 
 class DevicePage extends StatefulWidget {
-  const DevicePage({super.key, this.fromList = false, this.onBack, this.onAgentsChanged, this.onProjectSwitch, this.readonlySession, this.readonlyApi, this.readonlyAgent});
-  // 只读模式：定时/任务/心跳会话点开——不连 ws、不绑员工、不显输入栏，只按 sessionId 拉历史用同一 ChatArea 渲染。
-  final RecentSession? readonlySession;
-  final AgentApi? readonlyApi;
-  final AgentInfo? readonlyAgent;
+  const DevicePage({super.key, this.fromList = false, this.onBack, this.onAgentsChanged, this.onProjectSwitch});
   // fromList=true：从员工列表进入。连接引导页（扫码配网）只在 App 启动时弹，
   // 这里连不上只显示连接状态 + 返回，不再弹扫码引导。
   final bool fromList;
@@ -149,15 +144,6 @@ class DevicePageState extends State<DevicePage>
     if (_cfgPort.isNotEmpty) _port.text = _cfgPort;
     if (_cfgId.isNotEmpty) _id.text = _cfgId;
     if (_cfgToken.isNotEmpty) _token.text = _cfgToken;
-    // 只读模式（定时/任务/心跳会话）：不连 ws、不绑员工、不显输入栏，只按 sessionId 拉历史。
-    if (widget.readonlySession != null) {
-      final s = widget.readonlySession!;
-      _agent = widget.readonlyAgent ?? AgentInfo(id: s.agentId, name: s.title, avatar: '');
-      _loading = false;
-      _state = ConnState.online;
-      _loadReadonly();
-      return;
-    }
     _watcher = NetworkWatcher(onReconnect: _netReconnect)..start();
     NotifService.instance.init();
     // 顶部运行态由 ws agent_status 帧驱动（core 状态变化时推）；重连回灌由 _loadAgent 覆盖。不再轮询。
@@ -653,15 +639,15 @@ class DevicePageState extends State<DevicePage>
                 onPressed: () => widget.onBack?.call())
             : null,
         title: online
-            ? buildAgentTitleCard(context, _agent, () {}, (a) => _agentAvatar(a, 32), statusText: _titleStatus().$1, statusColor: _titleStatus().$2, badge: readonly ? _readonlyBadge() : '')
+            ? buildAgentTitleCard(context, _agent, () {}, (a) => _agentAvatar(a, 32), statusText: _titleStatus().$1, statusColor: _titleStatus().$2, badge: _sessionBadge)
             : const Text('AI驾驶舱 移动端', style: TextStyle(fontWeight: FontWeight.w600)),
         actions: [
-          if (online && !readonly) IconButton(
+          if (online) IconButton(
             onPressed: _toggleTts,
             icon: Icon(_ttsMuted ? Icons.volume_off : Icons.volume_up),
             tooltip: _ttsMuted ? '开启语音播报' : '关闭语音播报',
           ),
-          if (online && !readonly) IconButton(
+          if (online) IconButton(
             onPressed: _newSession,
             icon: const Icon(Icons.add_comment_outlined),
             tooltip: '新建会话',
@@ -676,43 +662,11 @@ class DevicePageState extends State<DevicePage>
 
   // UI 渲染方法（引导页/聊天区/输入区/预览/头像）拆到 main_view.dart（main 超 800 行）。
 
-  // 只读模式（定时/任务/心跳会话）：按 sessionId 拉历史用同一 ChatArea 渲染，不连 ws、不绑员工。
-  bool get readonly => widget.readonlySession != null;
-
-  String _readonlyBadge() {
-    final s = widget.readonlySession;
-    if (s == null) return '';
-    return s.isCron ? '定时' : (s.isHeartbeat ? '心跳' : '任务');
+  // 会话类型徽标（定时/任务/心跳）：壳层打开该类会话时 setSessionBadge 设置，普通员工会话为空。
+  String _sessionBadge = '';
+  void setSessionBadge(String badge) {
+    if (_sessionBadge == badge) return;
+    if (mounted) setState(() => _sessionBadge = badge);
+    else _sessionBadge = badge;
   }
-
-  String _readonlyMediaUrl(String path) {
-    final api = widget.readonlyApi;
-    if (api == null) return '';
-    return 'http://${api.host}:${api.port}/device/media?path=${Uri.encodeComponent(path)}'
-        '&id=${Uri.encodeComponent(api.deviceId)}&token=${Uri.encodeComponent(api.token)}';
-  }
-
-  Future<void> _loadReadonly() async {
-    final s = widget.readonlySession;
-    final api = widget.readonlyApi;
-    if (s == null || api == null) return;
-    setState(() => _historyLoading = true);
-    // 头部与普通聊天页一致：按 agentId 拉真实员工（头像/名称/岗位），status 用会话自身状态。
-    try {
-      final list = await api.listAgents();
-      final real = list.where((a) => a.id == s.agentId).firstOrNull ?? widget.readonlyAgent;
-      if (mounted && real != null) {
-        setState(() => _agent = AgentInfo(id: real.id, name: real.name, avatar: real.avatar, roleName: real.roleName, status: s.status, grp: real.grp));
-      }
-    } catch (_) {}
-    try {
-      final rows = await api.sessionHistory(s.sessionId);
-      final items = parseHistoryRows(rows, _readonlyMediaUrl);
-      if (mounted) setState(() { _chatItems..clear()..addAll(items); _historyLoading = false; });
-    } catch (e) {
-      if (mounted) setState(() => _historyLoading = false);
-    }
-  }
-
-  // 语音模式大胶囊「按住 说话」状态机拆到 main_menu.dart（main 超 800 行）。
 }
