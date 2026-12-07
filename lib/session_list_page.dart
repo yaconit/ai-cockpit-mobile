@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'agent_api.dart';
 import 'agent_status.dart';
@@ -33,6 +35,7 @@ class SessionListPageState extends State<SessionListPage> {
   @override
   void initState() {
     super.initState();
+    _loadReadAt();
     _load();
     // 状态实时刷新：定时轮询（IndexedStack 下本页常驻，轮询保持运行/空闲徽标新鲜）。
     _timer = Timer.periodic(const Duration(seconds: 5), (_) { if (!_loading) _load(); });
@@ -82,6 +85,18 @@ class SessionListPageState extends State<SessionListPage> {
         }
       }
       if (mounted) setState(() { _agents = agents; _sessions = sessions; _loading = false; _err = ''; });
+      // 首次见到的会话（无基线）只存当前 updatedAt 作基线，不标未读（防历史会话全变红点）。
+      final firstSeen = sessions.where((s) => !_readAt.containsKey(_skey(s))).toList();
+      if (firstSeen.isNotEmpty) {
+        final sp = await SharedPreferences.getInstance();
+        final m = Map<String, int>.from(_readAt);
+        for (final s in firstSeen) {
+          m[_skey(s)] = s.updatedAt;
+        }
+        _readAt = m;
+        await sp.setString('session_read_at', jsonEncode(m));
+        if (mounted) setState(() {});
+      }
     } catch (e) {
       if (mounted) setState(() { _loading = false; _err = '会话列表获取失败：$e'; });
     }
@@ -93,6 +108,30 @@ class SessionListPageState extends State<SessionListPage> {
   }
 
   Map<String, GroupInfo> _groupById = const {};
+
+  // 微信式未读红点：本地存每个会话「上次查看时的 updatedAt」（key=a:agentId / g:groupId）。
+  // 未读 = 当前 updatedAt > 存储值（会话有新动静且未点开）。首次见到某会话只存基线不标未读。
+  Map<String, int> _readAt = const {};
+
+  String _skey(RecentSession s) => s.isGroup ? 'g:${s.groupId}' : 'a:${s.agentId}';
+
+  Future<void> _loadReadAt() async {
+    final sp = await SharedPreferences.getInstance();
+    final raw = sp.getString('session_read_at');
+    if (raw == null) return;
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      _readAt = {for (final e in m.entries) e.key: (e.value as num).toInt()};
+    } catch (_) {}
+  }
+
+  Future<void> _markRead(String key, int updatedAt) async {
+    final sp = await SharedPreferences.getInstance();
+    final m = Map<String, int>.from(_readAt)..[key] = updatedAt;
+    _readAt = m;
+    await sp.setString('session_read_at', jsonEncode(m));
+    if (mounted) setState(() {});
+  }
   // 群名：优先 listGroups 权威群名，取不到回落会话 title。
   String _groupName(RecentSession s) {
     final g = _groupById[s.groupId.toString()];
@@ -131,24 +170,28 @@ class SessionListPageState extends State<SessionListPage> {
                           if (s.isGroup) {
                             final name = _groupName(s);
                             final g = GroupInfo(id: s.groupId.toString(), name: name);
+                            final key = _skey(s);
                             return _row(
                               pal,
                               avatar: buildAgentAvatar(AgentInfo(id: g.id, name: g.name, avatar: g.avatar), 40, kSeed, resolveAvatarUrl(g.avatar, _host, _port)),
                               title: name,
                               subtitle: '群聊',
                               status: s.status,
-                              onTap: () => widget.onOpenGroup?.call(g),
+                              unread: s.updatedAt > (_readAt[key] ?? s.updatedAt),
+                              onTap: () { _markRead(key, s.updatedAt); widget.onOpenGroup?.call(g); },
                             );
                           }
                           final a = _findAgent(s.agentId);
                           if (a == null) return const SizedBox.shrink();
+                          final key = _skey(s);
                           return _row(
                             pal,
                             avatar: buildAgentAvatar(a, 40, kSeed, resolveAvatarUrl(a.avatar, _host, _port)),
                             title: a.name.isEmpty ? a.id : a.name,
                             subtitle: a.roleName,
                             status: a.status,
-                            onTap: () => widget.onOpenAgent?.call(a),
+                            unread: s.updatedAt > (_readAt[key] ?? s.updatedAt),
+                            onTap: () { _markRead(key, s.updatedAt); widget.onOpenAgent?.call(a); },
                           );
                         },
                       ),
@@ -157,13 +200,25 @@ class SessionListPageState extends State<SessionListPage> {
   }
 
   // 会话行（群/单聊共用一套）：头像 + 标题 + 副标题 + 状态徽标。群补副标题保证与单聊行垂直对齐一致。
-  Widget _row(ThemePalette pal, {required Widget avatar, required String title, required String subtitle, required String status, required VoidCallback onTap}) {
+  Widget _row(ThemePalette pal, {required Widget avatar, required String title, required String subtitle, required String status, required bool unread, required VoidCallback onTap}) {
     return Container(
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: pal.divider))),
       child: ListTile(
         dense: true,
         visualDensity: const VisualDensity(vertical: -1),
-        leading: avatar,
+        leading: unread
+            ? Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  avatar,
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: Container(width: 10, height: 10, decoration: BoxDecoration(color: const Color(0xFFE53935), shape: BoxShape.circle, border: Border.all(color: pal.surface, width: 1.5))),
+                  ),
+                ],
+              )
+            : avatar,
         title: Text(title, style: TextStyle(color: pal.text)),
         subtitle: subtitle.isNotEmpty
             ? Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500))
