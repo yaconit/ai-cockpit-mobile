@@ -45,6 +45,18 @@ extension IotPlayback on IotDeviceClient {
 
   // 一次性播完整段裸 PCM（codec pcm16 + fromDataBuffer，走文件/buffer 播放，不经流式 feed）。
   // whenFinished 回调播完；Completer 等待，带超时防单段卡死拖垮整链。
+  // 按句文本匹配当前列表里该句所属的气泡（归一化包含，取最后一个命中）。
+  ChatItem? _findBubbleForSentence(String spoken) {
+    final n = spoken.replaceAll(RegExp(r'[\s\p{P}\p{S}]', unicode: true), '');
+    if (n.isEmpty) return null;
+    ChatItem? hit;
+    for (final it in chatItems) {
+      if (!it.isText || it.isUser) continue;
+      if (it.text.replaceAll(RegExp(r'[\s\p{P}\p{S}]', unicode: true), '').contains(n)) hit = it;
+    }
+    return hit;
+  }
+
   Future<void> _playSegment(Uint8List pcm) async {
     if (_disposed || pcm.isEmpty || _interrupted) return;
     _hlClearTimer?.cancel(); // 新段开播：取消上一段播完排的清高亮兜底
@@ -57,14 +69,17 @@ extension IotPlayback on IotDeviceClient {
     ChatItem? curItem;
     int curIdx = -1;
     if (_sentenceQueue.isNotEmpty) {
-      final pair = _sentenceQueue.removeAt(0);
-      curItem = pair.$1;
-      curIdx = pair.$2;
-      // 整框高亮：只让当前播报的气泡亮，先清其它所有气泡的 highlight（一轮多气泡逐个轮播，不清会全亮）。
-      for (final it in chatItems) {
-        if (it != curItem && it.highlight != -1) it.highlight = -1;
+      final spoken = _sentenceQueue.removeAt(0);
+      // 按句文本内容匹配当前列表里该句所属气泡（不依赖入队时绑的气泡引用，避免多气泡轮错位）。
+      curItem = _findBubbleForSentence(spoken);
+      if (curItem != null) {
+        curIdx = curItem.sentences.isEmpty ? 0 : curItem.sentences.length - 1;
+        // 整框高亮：只让当前播报的气泡亮，先清其它所有气泡的 highlight。
+        for (final it in chatItems) {
+          if (it != curItem && it.highlight != -1) it.highlight = -1;
+        }
+        curItem.highlight = curIdx;
       }
-      curItem.highlight = curIdx;
     }
     debugPrint('[PLAY] segBytes=${pcm.length} takeIdx=$curIdx qLeft=${_sentenceQueue.length}');
     _notify();

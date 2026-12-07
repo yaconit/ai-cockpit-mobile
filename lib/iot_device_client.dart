@@ -89,7 +89,7 @@ class IotDeviceClient {
   /// 保证字幕与语音逐句同步（播哪句出哪句）。
   final List<String> _pendingSubs = [];
   /// 字幕→语音段配对队列：subtitle 到达时记录 (气泡, 句下标)，语音段开播时按序取出高亮该句。
-  final List<(ChatItem, int)> _sentenceQueue = [];
+  final List<String> _sentenceQueue = [];
   /// 用户起句（发 talk_start）置 true：下一句 AI 文本开新气泡（轮边界），一轮内多句合并。
   bool _newBubblePending = false;
   /// TTS 输出采样率（Hz）：由 main.dart 从 /device/agent 的 outputRate 推入，播放器按它初始化。

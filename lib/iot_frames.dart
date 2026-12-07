@@ -80,6 +80,7 @@ extension IotFrames on IotDeviceClient {
         // 否则拼接后 markdown 结构被破坏（流式渲染错乱，重进走 history 完整 text 才正常）。
         final text = v['text'] as String? ?? '';
         if (text.isNotEmpty) {
+          debugPrint('[SUBT] newBubble=$_newBubblePending lastIsText=${chatItems.isNotEmpty && chatItems.last.isText && !chatItems.last.isUser} lastNorm=${(() { final l = chatItems.isNotEmpty ? chatItems.last : null; final t = (l != null && l.isText) ? l.text : ''; final n = t.replaceAll(RegExp(r'[\s\p{P}\p{S}]', unicode: true), ''); return n.length < 20 ? n : n.substring(0, 20); })()} frag=${text.length < 16 ? text : text.substring(0, 16)}');
           // token 字幕流：只负责气泡全文实时显示（_appendText 累积）。
           // 不切 PCM 段：段边界严格 = speak_text 边界（句边界），subtitle 是 token 碎片与 PCM 不同链路，
           // 在此切段会切出无对应句子的段 → PCM 段数 > 句子数 → 播放时两队列错位、高亮跑错气泡。
@@ -103,12 +104,14 @@ extension IotFrames on IotDeviceClient {
           final b = chatItems.isNotEmpty ? chatItems.last : null;
           if (b != null && b.isText && !b.isUser) {
             b.sentences.add(stext);
-            // 与稍后入队的语音段按到达序配对（播到哪句高亮哪句）。打断后不入队；静音不入队（防 _sentenceQueue 只增不减泄漏）。
+            // 与稍后入队的语音段按到达序配对（播到哪句高亮哪句）。存句文本而非绑死气泡：
+            // 一轮内多 reply_start 开多气泡时 chatItems.last 会错绑到最后气泡致高亮错位，
+            // 改存文本、播放时按内容匹配当前列表里该句所属气泡。
             if (!_interrupted && !ttsMuted) {
-              _sentenceQueue.add((b, b.sentences.length - 1));
-              debugPrint('[SUB] addIdx=${b.sentences.length - 1} qLen=${_sentenceQueue.length}');
+              _sentenceQueue.add(stext);
+              debugPrint('[SUB] add qLen=${_sentenceQueue.length}');
             } else {
-              debugPrint('[SUB] skip-interrupted addIdx=${b.sentences.length - 1}');
+              debugPrint('[SUB] skip-interrupted');
             }
             _notify();
           }
