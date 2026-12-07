@@ -111,6 +111,9 @@ class DevicePageState extends State<DevicePage>
   bool _tunnelReady = false; // 已配置自配隧道 controlUrl（外网隧道可用）；false=仅局域网
   bool _ttsMuted = false; // 聊天页局部 TTS 静音（进/切聊天页时按 _globalMuted 初始化，聊天页里改只影响本页）
   bool _globalMuted = false; // 全局默认 TTS 静音（设置页读写，持久化到 SharedPreferences）
+  // 会话是否激活（App 前台 + 正停留在该会话页）。仅激活时才允许语音播报；
+  // 未激活/退后台时发 mute on 让网关不合成不推 PCM（省流量，后台会话不播）。
+  bool _chatActive = false;
   // 本次连接实际使用的 host/port（P2P 就绪时改写为 127.0.0.1:<forwardPort>）。
   String _liveHost = '';
   int _livePort = 0;
@@ -295,6 +298,7 @@ class DevicePageState extends State<DevicePage>
     });
     _client = c;
     c.ttsMuted = _ttsMuted;
+    _applyMute();
     // chatItems 是 main 持有的共享引用，重建不丢。loadHistory 已改合并(不 clear)，
     // 重连总是拉服务端历史补新增 + 保留本地未落库气泡。
     await c.connect();
@@ -457,11 +461,25 @@ class DevicePageState extends State<DevicePage>
     _globalMuted = muted;
     SharedPreferences.getInstance().then((sp) => sp.setBool('tts_muted', muted));
     _ttsMuted = muted;
-    _client?.setMuted(muted);
+    _applyMute();
     if (mounted) setState(() {});
   }
 
   bool ttsMutedState() => _ttsMuted;
+
+  // 有效静音 = 用户按钮静音 || 会话未激活 || App 在后台。任一成立即发 mute on，网关不合成不推 PCM。
+  // 播报只在「打开该会话 + 播报按钮开 + App 前台」三条件都满足时才推。
+  void _applyMute() {
+    final eff = _ttsMuted || !_chatActive || !_foreground;
+    _client?.setMuted(eff);
+  }
+
+  // shell 通知会话页激活/退出（进聊天页 true，离开/切走 false）。
+  void setChatActive(bool active) {
+    if (_chatActive == active) return;
+    _chatActive = active;
+    _applyMute();
+  }
   // 聊天页局部开关：只改本页 client，不动全局默认。
   void toggleTtsFromSettings() => _toggleTts();
 
@@ -486,8 +504,8 @@ class DevicePageState extends State<DevicePage>
     final c = _client;
     if (c == null) return;
     final v = !c.ttsMuted;
-    setState(() => c.setMuted(v));
-    _ttsMuted = v;
+    setState(() => _ttsMuted = v);
+    _applyMute();
   }
 
   void _snack(String m) {
@@ -514,6 +532,8 @@ class DevicePageState extends State<DevicePage>
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.resumed) _foreground = true;
     else if (s == AppLifecycleState.paused) _foreground = false;
+    // 前后台切换联动播报：退后台发 mute on（网关不推），回前台按会话激活态恢复。
+    _applyMute();
     // 拍照/切后台时 Android 会挂起 Dart Timer，_armReconnect 的 3s 重连定时器被暂停，
     // 回前台不会立即重连。这里回前台时若已断开则走 _connect()（而非 client.connect()）：
     // 重新走 _p2pForward 评估 LAN/隧道，保证切网（WiFi↔5G）后能从 LAN host 切到隧道。
@@ -577,8 +597,8 @@ class DevicePageState extends State<DevicePage>
         actions: [
           if (online) IconButton(
             onPressed: _toggleTts,
-            icon: Icon(_client?.ttsMuted == true ? Icons.volume_off : Icons.volume_up),
-            tooltip: _client?.ttsMuted == true ? '开启语音播报' : '关闭语音播报',
+            icon: Icon(_ttsMuted ? Icons.volume_off : Icons.volume_up),
+            tooltip: _ttsMuted ? '开启语音播报' : '关闭语音播报',
           ),
           if (online) IconButton(
             onPressed: _newSession,

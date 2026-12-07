@@ -33,6 +33,7 @@ class _HomeShellState extends State<HomeShell> {
     final st = _chatKey.currentState;
     if (st != null) {
       st.bindFromList(a);
+      st.setChatActive(true);
     }
     // 记住来源标签（会话页点员工=0，员工页点员工=1），退出聊天页时回到它。
     _chatReturnIndex = _index;
@@ -42,14 +43,20 @@ class _HomeShellState extends State<HomeShell> {
 
   // 退出聊天页：回到进入前的来源标签（会话页或员工页）。
   void _closeChat() {
+    _chatKey.currentState?.setChatActive(false);
     setState(() { _chatVisible = false; _index = _chatReturnIndex; });
   }
 
-  // 群聊天页：复用常驻连接（host 提供 DevicePageState）。
+  // 群聊天页：复用常驻连接（host 提供 DevicePageState）。群聊不语音播报；打开群聊时
+  // 单聊页被盖住（不可见），client 应视为未激活（不推不播）。
   void _openGroup(GroupInfo g) {
+    _chatKey.currentState?.setChatActive(false);
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => GroupChatPage(group: g, host: () => _chatKey.currentState),
-    ));
+    )).then((_) {
+      // 退回后若单聊页仍显示（_chatVisible）则恢复激活。
+      _chatKey.currentState?.setChatActive(_chatVisible);
+    });
   }
 
   @override
@@ -95,6 +102,7 @@ class _HomeShellState extends State<HomeShell> {
           : NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() {
+          if (i != _index && _chatVisible) _chatKey.currentState?.setChatActive(false);
           _index = i;
           if (i == 1) _chatVisible = false; // 回到员工标签默认显示列表
         }),
