@@ -551,7 +551,7 @@ class ChatBubble extends StatelessWidget {
     return MarkdownBody(
       data: fixTableSeparators(text),
       styleSheet: base,
-      builders: {'pre': CodeBlockBuilder(), 'a': LinkBuilder()},
+      builders: {'pre': CodeBlockBuilder(), 'a': LinkBuilder(), 'table': TableBuilder()},
       imageBuilder: mdImageBuilder,
       selectable: selectable,
       contextMenuBuilder: _mdContextMenu,

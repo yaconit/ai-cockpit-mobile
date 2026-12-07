@@ -7,6 +7,7 @@ import 'package:markdown/markdown.dart' as md;
 
 import 'md_media.dart';
 import 'mermaid_view.dart';
+import 'theme_colors.dart';
 
 // image builder：src 命中音频/视频扩展名 → 内嵌播放器，否则普通图片（对齐 PC image renderer）。
 Widget mdImageBuilder(Uri uri, String? title, String? alt) {
@@ -131,4 +132,72 @@ class CodeBlockBuilder extends MarkdownElementBuilder {
     }
     return sb.toString();
   }
+}
+
+// 表格 builder：列宽按内容自然撑开（IntrinsicColumnWidth，不挤压竖排），整体横向滚动。
+// 默认 MarkdownBody 表格按可用宽度均分列宽，窄屏下文字被挤成一列一字竖排；本 builder 改为
+class TableBuilder extends MarkdownElementBuilder {
+  @override
+  bool isBlockElement() => true;
+
+  @override
+  Widget? visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final pal = ThemePalette.of(context);
+    final rows = <List<_Cell>>[];
+    for (final sec in element.children ?? const <md.Node>[]) {
+      if (sec is! md.Element) continue;
+      for (final tr in sec.children ?? const <md.Node>[]) {
+        if (tr is! md.Element || tr.tag != 'tr') continue;
+        final cells = <_Cell>[];
+        for (final td in tr.children ?? const <md.Node>[]) {
+          if (td is! md.Element) continue;
+          cells.add(_Cell(_elText(td), bold: td.tag == 'th'));
+        }
+        if (cells.isNotEmpty) rows.add(cells);
+      }
+    }
+    if (rows.isEmpty) return null;
+    final cols = rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Table(
+          defaultColumnWidth: const IntrinsicColumnWidth(),
+          border: TableBorder.all(color: pal.tableBorder, width: 1),
+          children: [
+            for (final row in rows)
+              TableRow(
+                children: [
+                  for (var c = 0; c < cols; c++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      child: Text(
+                        c < row.length ? row[c].text : '',
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.4,
+                          fontWeight: (c < row.length && row[c].bold) ? FontWeight.w700 : FontWeight.normal,
+                          color: preferredStyle?.color,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Cell {
+  final String text;
+  final bool bold;
+  _Cell(this.text, {this.bold = false});
 }
