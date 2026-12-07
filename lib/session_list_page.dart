@@ -184,13 +184,16 @@ class SessionListPageState extends State<SessionListPage> {
                           final a = _findAgent(s.agentId);
                           if (a == null) return const SizedBox.shrink();
                           final key = _skey(s);
+                          // 当前正在看的会话不显红点（激活态）。
+                          final activeId = widget.host()?.activeAgentId ?? '';
+                          final isActive = activeId.isNotEmpty && s.agentId == activeId;
                           return _row(
                             pal,
                             avatar: buildAgentAvatar(a, 40, kSeed, resolveAvatarUrl(a.avatar, _host, _port)),
                             title: a.name.isEmpty ? a.id : a.name,
                             subtitle: a.roleName,
                             status: a.status,
-                            unread: s.updatedAt > (_readAt[key] ?? s.updatedAt),
+                            unread: !isActive && s.updatedAt > (_readAt[key] ?? s.updatedAt),
                             onTap: () { _markRead(key, s.updatedAt); widget.onOpenAgent?.call(a); },
                           );
                         },

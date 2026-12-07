@@ -475,6 +475,9 @@ class DevicePageState extends State<DevicePage>
   }
 
   // shell 通知会话页激活/退出（进聊天页 true，离开/切走 false）。
+  // 当前激活会话的 agentId（仅聊天页激活时非空）：供会话列表红点排除当前正在看的会话。
+  String get activeAgentId => _chatActive ? (_agent?.id ?? '') : '';
+
   void setChatActive(bool active) {
     if (_chatActive == active) return;
     _chatActive = active;
