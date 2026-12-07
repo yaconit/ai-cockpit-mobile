@@ -653,7 +653,7 @@ class DevicePageState extends State<DevicePage>
                 onPressed: () => widget.onBack?.call())
             : null,
         title: online
-            ? buildAgentTitleCard(context, _agent, () {}, (a) => _agentAvatar(a, 32), statusText: _titleStatus().$1, statusColor: _titleStatus().$2)
+            ? buildAgentTitleCard(context, _agent, () {}, (a) => _agentAvatar(a, 32), statusText: _titleStatus().$1, statusColor: _titleStatus().$2, badge: readonly ? _readonlyBadge() : '')
             : const Text('AI驾驶舱 移动端', style: TextStyle(fontWeight: FontWeight.w600)),
         actions: [
           if (online && !readonly) IconButton(
@@ -678,6 +678,12 @@ class DevicePageState extends State<DevicePage>
 
   // 只读模式（定时/任务/心跳会话）：按 sessionId 拉历史用同一 ChatArea 渲染，不连 ws、不绑员工。
   bool get readonly => widget.readonlySession != null;
+
+  String _readonlyBadge() {
+    final s = widget.readonlySession;
+    if (s == null) return '';
+    return s.isCron ? '定时' : (s.isHeartbeat ? '心跳' : '任务');
+  }
 
   String _readonlyMediaUrl(String path) {
     final api = widget.readonlyApi;
