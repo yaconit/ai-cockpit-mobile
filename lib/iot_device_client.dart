@@ -199,6 +199,7 @@ class IotDeviceClient {
   void _appendText(String text, {bool isUser = false}) {
     final last = chatItems.isNotEmpty ? chatItems.last : null;
     if (_newBubblePending || last == null || !last.isText || last.isUser != isUser) {
+      debugPrint('[NEWBUBBLE] append-new user=$isUser pending=$_newBubblePending lastIsText=${last != null && last.isText} len=${chatItems.length}');
       chatItems.add(ChatItem.text(text, isUser: isUser));
       _newBubblePending = false;
     } else {

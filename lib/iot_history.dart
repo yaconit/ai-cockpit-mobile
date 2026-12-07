@@ -16,6 +16,15 @@ extension IotHistory on IotDeviceClient {
       for (final it in chatItems) {
         if (it.isText && !it.isUser && it.seq == -1) { it.seq = seq; return; }
       }
+      // 本轮气泡还没建（row_id 先于首条 subtitle 到达）：先建一个空 assistant 气泡标 seq，
+      // 后续 subtitle 会 append 进它（_newBubblePending 置 false 防再开新泡）。保证任意时序都能按 seq 去重。
+      if (_newBubblePending) {
+        final it = ChatItem.text('', isUser: false);
+        it.seq = seq;
+        chatItems.add(it);
+        _newBubblePending = false;
+        if (chatItems.length > 60) chatItems.removeAt(0);
+      }
     } else if (role == 'user') {
       for (var i = chatItems.length - 1; i >= 0; i--) {
         final it = chatItems[i];
@@ -100,11 +109,19 @@ extension IotHistory on IotDeviceClient {
       return s.isNotEmpty && serverSig.contains(s);
     }
     final localOnly = chatItems.where((it) => !isDup(it)).toList();
+    debugPrint('[HIST] server=${deduped.length} local=${chatItems.length} localOnly=${localOnly.length}');
     chatItems
       ..clear()
       ..addAll(deduped)
       ..addAll(localOnly);
     if (chatItems.length > 60) chatItems.removeRange(0, chatItems.length - 60);
+    // 诊断：打印最终列表尾部 8 条（定位底部相邻重复到底是什么）。
+    final tail = chatItems.length <= 8 ? chatItems : chatItems.sublist(chatItems.length - 8);
+    for (var i = 0; i < tail.length; i++) {
+      final it = tail[i];
+      final n = _normText(it.text);
+      debugPrint('[HISTEND] #$i seq=${it.seq} user=${it.isUser} norm=${n.length < 24 ? n : n.substring(0, 24)}');
+    }
     _newBubblePending = false;
     _notify();
   }
