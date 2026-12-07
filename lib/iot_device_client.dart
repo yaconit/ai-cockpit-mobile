@@ -333,7 +333,7 @@ class IotDeviceClient {
       _send({'t': 'talk_start', 'wake': ''});
       _inUtterance = true;
       _newBubblePending = true;
-      _interrupted = false; // 用户主动起新一轮上行：解除上一轮打断态，恢复接收播报
+      _resetForNewTurn();
       _notify();
     }
   }
@@ -387,7 +387,7 @@ class IotDeviceClient {
         _send({'t': 'talk_start', 'wake': ''});
         _inUtterance = true;
         _newBubblePending = true;
-        _interrupted = false; // 用户主动起新一轮上行：解除上一轮打断态，恢复接收播报
+        _resetForNewTurn();
         _silenceAccumMs = 0;
         _notify();
         _ws?.sink.add(chunk);
@@ -504,6 +504,20 @@ class IotDeviceClient {
     return r;
   }
 
+  /// 发新消息/起新一轮上行：彻底作废上一轮所有残留语音段（含停止后、发新消息前才到达的旧轮段），
+  /// 再解除打断态恢复接收本轮播报。仅 _interrupted=false 不够：stopSpeaking 的 _playGen++ 只作废
+  /// 当时已入队的段，网关后续推来的旧轮段用当前 gen，发新消息不复位 gen 就会被接着播。
+  void _resetForNewTurn() {
+    _playGen++;
+    _sentenceQueue.clear();
+    _segFlushTimer?.cancel();
+    if (_curSeg.isNotEmpty) {
+      try { _curSeg.clear(); } catch (_) {}
+    }
+    _pendingSegs = 0;
+    _interrupted = false;
+  }
+
   /// 打断播报：立即停当前播放、丢弃已入队未播的段与待显字幕，并置 _interrupted
   /// 阻止后续段起播（直到下一轮 reply_start 复位）。不关麦、不退出会话。
   Future<void> stopSpeaking() async {
@@ -592,7 +606,7 @@ class IotDeviceClient {
     _send({'t': 'talk_text', 'text': t});
     _appendText(t, isUser: true);
     _newBubblePending = true;
-    _interrupted = false; // 用户主动发新一轮：解除上一轮打断态，恢复接收播报
+    _resetForNewTurn();
     _lastSentText = t;
     _lastSentAtMs = DateTime.now().millisecondsSinceEpoch;
     _notify();
