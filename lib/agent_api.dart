@@ -146,11 +146,6 @@ class AgentApi {
     await _call('POST', '/device/session/new');
   }
 
-  /// 打断当前绑定员工正在进行的推理：POST /device/abort?id=&token=
-  Future<void> abort() async {
-    await _call('POST', '/device/abort');
-  }
-
   /// 只停当前这轮的语音播报（停 TTS 合成+PCM），不中止推理：POST /device/stop_tts?id=&token=
   Future<void> stopTts() async {
     await _call('POST', '/device/stop_tts');
