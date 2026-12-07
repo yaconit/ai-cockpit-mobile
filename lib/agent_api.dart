@@ -235,7 +235,8 @@ class RecentSession {
   bool get isGroup => sessionType == 'group';
   bool get isTask => sessionType == 'task';
   bool get isCron => sessionType == 'cron';
-  bool get isManaged => isTask || isCron; // 定时/任务会话：不可设为主会话，点开走只读历史页
+  bool get isHeartbeat => sessionType == 'heartbeat';
+  bool get isManaged => isTask || isCron || isHeartbeat; // 定时/任务/心跳会话：不可设为主会话，点开走只读历史页
 
   static RecentSession fromJson(Map<String, dynamic> v) {
     return RecentSession(
