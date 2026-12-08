@@ -173,6 +173,7 @@ class TableBuilder extends MarkdownElementBuilder {
       child: LayoutBuilder(
         builder: (context, cbox) {
           final maxW = cbox.maxWidth.isFinite ? cbox.maxWidth : 320.0;
+          debugPrint('[TABLE] cols=$cols cbox.maxWidth=${cbox.maxWidth} useMaxW=$maxW tight=${cbox.hasTightWidth}');
           return SizedBox(
             width: maxW,
             child: SingleChildScrollView(

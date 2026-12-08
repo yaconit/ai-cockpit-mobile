@@ -279,9 +279,9 @@ class ChatBubble extends StatelessWidget {
       // 表格/列表/代码块切成半截块逐块渲染 → 实时流渲染错乱。整段渲染与退出重进结果统一。
       // 渲染源：clean(item.text) 为空但 sentences 已到时（speak_text 先于 subtitle），用 sentences 拼接兜底，避免空气泡。
       final src = clean.isEmpty ? item.sentences.join('\n') : clean;
-      textWidget = _markdown(context, src, false, baseColor);
+      textWidget = _markdown(context, src, false, baseColor, selectable: !_hasTable(src));
     } else if (_hasMarkdown(clean)) {
-      textWidget = _markdown(context, clean, false, baseColor);
+      textWidget = _markdown(context, clean, false, baseColor, selectable: !_hasTable(clean));
     } else {
       // 纯文本/多段落（仅 \n 分段）：整段单个 SelectableText，支持跨段连续选区。
       textWidget = SelectableText(
@@ -306,6 +306,11 @@ class ChatBubble extends StatelessWidget {
     multiLine: true,
   );
   bool _hasMarkdown(String t) => _mdMarkRe.hasMatch(t);
+
+  // 含表格行（行首可选空格 + 竖线）：表格需横向滚动，而 MarkdownBody selectable=true 的 SelectableRegion
+  // 会拦截水平拖拽手势用于选词 → 表格滚不动。含表格时禁用选择以让出滚动手势。
+  static final RegExp _tableRe = RegExp(r'^\s*\|', multiLine: true);
+  bool _hasTable(String t) => _tableRe.hasMatch(t);
 
   // 实时正文里的 MEDIA 行 → 媒体/文件卡片（URL 走 mediaUrl 闭包 = /device/media）。
   Widget _mediaCard(String path, BuildContext context) {
