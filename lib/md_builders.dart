@@ -163,22 +163,28 @@ class TableBuilder extends MarkdownElementBuilder {
     }
     if (rows.isEmpty) return null;
     final cols = rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
+    // 固定列宽：IntrinsicColumnWidth 在 flutter_markdown block 里被父约束压在一屏内，列被挤窄、
+    // 文字竖排且未超出容器→无法横向滚。改固定列宽后表格总宽=cols*colW 确定，超出屏宽即可滚。
+    const double colW = 130;
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: Table(
-          defaultColumnWidth: const IntrinsicColumnWidth(),
-          border: TableBorder.all(color: pal.tableBorder, width: 1),
-          children: [
-            for (final row in rows)
-              TableRow(
-                children: [
-                  for (var c = 0; c < cols; c++)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      child: Text(
-                        c < row.length ? row[c].text : '',
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: colW),
+          child: Table(
+            defaultColumnWidth: const FixedColumnWidth(colW),
+            border: TableBorder.all(color: pal.tableBorder, width: 1),
+            children: [
+              for (final row in rows)
+                TableRow(
+                  children: [
+                    for (var c = 0; c < cols; c++)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        child: Text(
+                          c < row.length ? row[c].text : '',
+                          softWrap: true,
                         style: TextStyle(
                           fontSize: 14,
                           height: 1.4,
@@ -190,6 +196,7 @@ class TableBuilder extends MarkdownElementBuilder {
                 ],
               ),
           ],
+        ),
         ),
       ),
     );
