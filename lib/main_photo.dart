@@ -80,7 +80,13 @@ extension MainPhoto on DevicePageState {
         final r = await cli.sendVideo(x.path);
         if (r != null) fail = r; else sent++;
       } else {
-        final r = await cli.sendImage(await x.readAsBytes());
+        // 单张图片：进编辑页（裁剪/标注），取消则跳过该图；多张连选不逐个编辑（避免反复弹窗）。
+        Uint8List? bytes = await x.readAsBytes();
+        if (picked.length == 1) {
+          bytes = await ImageEditorPage.open(context, bytes);
+          if (bytes == null) continue;
+        }
+        final r = await cli.sendImage(bytes);
         if (r != null) fail = r; else sent++;
       }
     }

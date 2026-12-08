@@ -22,6 +22,7 @@ import 'tunnel_session.dart';
 import 'tunnel_pair_page.dart';
 import 'device_bubbles.dart';
 import 'chat_area.dart';
+import 'image_editor_page.dart';
 import 'theme_colors.dart';
 import 'notif_service.dart';
 import 'voice_ptt.dart';
