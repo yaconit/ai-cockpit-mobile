@@ -81,4 +81,11 @@ class TunnelSession {
     }
     return ('127.0.0.1', localPort);
   }
+
+  // LAN 可达时退 tsnet（省流量/省电）：只 stop 进程，保留凭证与 stateDir，下次切网（WiFi↔5G）免重注册。
+  Future<void> stopTunnel() async {
+    if (!p2p.isUp) return;
+    await p2p.stop();
+    debugPrint('[TUNNEL] stopTunnel: tsnet stopped (LAN reachable)');
+  }
 }

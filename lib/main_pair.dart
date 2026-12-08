@@ -53,6 +53,8 @@ extension MainPair on DevicePageState {
         final sock = await Socket.connect(host, port, timeout: const Duration(milliseconds: 1500));
         await sock.close();
         _log('LAN direct OK -> $lanTarget');
+        // LAN 可达：退掉常驻 tsnet（省流量/省电，消除 VPN 图标）。保留凭证，下次切网免重注册。
+        await _session?.stopTunnel();
         return null; // 直连，不走隧道
       } catch (e) {
         _log('LAN direct fail -> try tunnel: $e');
