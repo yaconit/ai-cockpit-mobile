@@ -459,6 +459,9 @@ class DevicePageState extends State<DevicePage>
     if (!api.configured) return;
     // 切前先停旧员工本地播放（防旧轮残留 PCM 继续播污染新员工会话）。不 abort：移动端不中断推理。
     _client?.stopSpeaking();
+    // 切会话=新边界：复位思考态。core 的 think on=1/on=0 按设备推，复用同一 client 切员工时
+    // 上一员工残留的 thinking=true 会带过来，致新员工顶部误显「思考中」。
+    _client?.thinking = false;
     // 立即清空旧员工气泡 + 置加载态：从切换瞬间就显「加载中…」，消除网络卡时旧员工消息窜台空窗。
     _historyLoading = true;
     _client?.clearChat();
