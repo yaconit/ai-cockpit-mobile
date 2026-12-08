@@ -134,7 +134,11 @@ extension IotFrames on IotDeviceClient {
         }
         break;
       case 'user_text':
-        final text = (v['text'] as String?)?.trim() ?? '';
+        var text = (v['text'] as String?)?.trim() ?? '';
+        // 图片投会话时 core 喂模型的正文是 [[IMG:n]] 占位符（图片本体另走 image 帧）。
+        // 实时转推回设备时若原样渲染会多出一个「[[IMG:0]]」文字气泡，与历史路径（history_parse 剥占位符）对齐：
+        // 先剥掉 [[IMG:n]]，剥完为空（纯图片消息）就不渲染文字气泡。
+        text = text.replaceAll(RegExp(r'\[\[IMG:\d+\]\]'), '').trim();
         // _isDupSent 有副作用（命中即从队列消费），只能调一次；调两次会第二次队列已空误判不重复→双气泡。
         final dup = _isDupSent(text);
         debugPrint('[FRM] user_text len=${text.length} dup=$dup');
