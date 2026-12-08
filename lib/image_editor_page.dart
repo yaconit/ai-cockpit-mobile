@@ -153,6 +153,34 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
   _Stroke? _cur;
   _Arrow? _curArrow;
   Offset _cropStart = Offset.zero;
+  // 裁剪框拖拽：''=新建，move=整体移动，nw/ne/sw/se/n/s/w/e=对应角/边缩放。
+  String _cropMode = '';
+  Rect? _cropOrig;
+
+  // 按下点（图片坐标）落在已有裁剪框的哪个部位：''=框外新建，move=框内移动，
+  // nw/ne/sw/se=四角，n/s/w/e=四边。阈值按显示缩放换算到图片像素。
+  String _cropHit(Offset p) {
+    final c = _crop;
+    if (c == null) return '';
+    final img = _img!;
+    final scale = _displayed.width / img.width;
+    final thr = 28 / (scale <= 0 ? 1 : scale);
+    final corners = {
+      'nw': Offset(c.left, c.top), 'ne': Offset(c.right, c.top),
+      'sw': Offset(c.left, c.bottom), 'se': Offset(c.right, c.bottom),
+    };
+    for (final e in corners.entries) {
+      if ((p - e.value).distance <= thr) return e.key;
+    }
+    final inX = p.dx >= c.left - thr && p.dx <= c.right + thr;
+    final inY = p.dy >= c.top - thr && p.dy <= c.bottom + thr;
+    if (inX && (p.dy - c.top).abs() <= thr) return 'n';
+    if (inX && (p.dy - c.bottom).abs() <= thr) return 's';
+    if (inY && (p.dx - c.left).abs() <= thr) return 'w';
+    if (inY && (p.dx - c.right).abs() <= thr) return 'e';
+    if (c.contains(p)) return 'move';
+    return '';
+  }
 
   void _onPanStart(DragStartDetails d) {
     if (_tool == _Tool.pen) {
@@ -161,8 +189,14 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
       final p = _toImage(d.localPosition);
       _curArrow = _Arrow(p, p, _color, _penWidth);
     } else if (_tool == _Tool.crop) {
-      _cropStart = _clampImage(_toImage(d.localPosition));
-      _crop = Rect.fromPoints(_cropStart, _cropStart);
+      final p = _clampImage(_toImage(d.localPosition));
+      _cropStart = p;
+      _cropMode = _cropHit(p);
+      _cropOrig = _crop;
+      if (_cropMode == '') {
+        // 框外：新建。
+        _crop = Rect.fromPoints(_cropStart, _cropStart);
+      }
     }
   }
 
@@ -173,9 +207,35 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
     } else if (_tool == _Tool.arrow && _curArrow != null) {
       _curArrow!.b = _toImage(d.localPosition);
       setState(() {});
-    } else if (_tool == _Tool.crop) {
+    } else if (_tool == _Tool.crop && _crop != null) {
       final p = _clampImage(_toImage(d.localPosition));
-      setState(() => _crop = Rect.fromPoints(_cropStart, p));
+      final orig = _cropOrig ?? _crop!;
+      setState(() {
+        switch (_cropMode) {
+          case 'move':
+            final dx = p.dx - _cropStart.dx, dy = p.dy - _cropStart.dy;
+            var l = orig.left + dx, t = orig.top + dy;
+            final w = orig.width, h = orig.height;
+            final img = _img!;
+            l = l.clamp(0.0, img.width - w); t = t.clamp(0.0, img.height - h);
+            _crop = Rect.fromLTWH(l, t, w, h);
+          case 'nw': _crop = Rect.fromLTRB(p.dx, p.dy, orig.right, orig.bottom);
+          case 'ne': _crop = Rect.fromLTRB(orig.left, p.dy, p.dx, orig.bottom);
+          case 'sw': _crop = Rect.fromLTRB(p.dx, orig.top, orig.right, p.dy);
+          case 'se': _crop = Rect.fromLTRB(orig.left, orig.top, p.dx, p.dy);
+          case 'n': _crop = Rect.fromLTRB(orig.left, p.dy, orig.right, orig.bottom);
+          case 's': _crop = Rect.fromLTRB(orig.left, orig.top, orig.right, p.dy);
+          case 'w': _crop = Rect.fromLTRB(p.dx, orig.top, orig.right, orig.bottom);
+          case 'e': _crop = Rect.fromLTRB(orig.left, orig.top, p.dx, orig.bottom);
+          default:
+            _crop = Rect.fromPoints(_cropStart, p);
+        }
+        // 归一化：防拖过对角产生负宽高。
+        final cr = _crop!;
+        _crop = Rect.fromLTRB(
+          math.min(cr.left, cr.right), math.min(cr.top, cr.bottom),
+          math.max(cr.left, cr.right), math.max(cr.top, cr.bottom));
+      });
     }
   }
 
@@ -402,6 +462,12 @@ class _EditorPainter extends CustomPainter {
       final r = Rect.fromLTWH(c0.dx, c0.dy, (c1.dx - c0.dx).abs(), (c1.dy - c0.dy).abs());
       canvas.drawRect(r, Paint()..color = const ui.Color(0x66000000)..style = PaintingStyle.fill);
       canvas.drawRect(r, Paint()..color = const ui.Color(0xFFFFFFFF)..strokeWidth = 1.5..style = PaintingStyle.stroke);
+      // 四角手柄：提示可拖角缩放。
+      final h = Paint()..color = const ui.Color(0xFFFFFFFF)..style = PaintingStyle.fill;
+      const hs = 7.0;
+      for (final p in [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
+        canvas.drawRect(Rect.fromCircle(center: p, radius: hs), h);
+      }
     }
   }
 
