@@ -9,7 +9,7 @@ import 'chat_item.dart';
 
 final RegExp _imgMark = RegExp(r'\[\[IMG:(\d+)\]\]');
 final RegExp _mediaRe = RegExp(r'MEDIA:(.*)');
-const Set<String> _imgExt = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'};
+const Set<String> _imgExt = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'};
 const Set<String> _audioExt = {'wav', 'mp3', 'm4a', 'aac', 'ogg', 'flac'};
 const Set<String> _videoExt = {'mp4', 'mov', 'webm', 'mkv', 'avi'};
 

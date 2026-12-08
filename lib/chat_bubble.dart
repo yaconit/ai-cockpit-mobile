@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'chat_item.dart';
 import 'file_open.dart';
@@ -194,6 +195,7 @@ class ChatBubble extends StatelessWidget {
     }
     if (item.imageUrl.isNotEmpty) {
       final url = item.imageUrl;
+      final isSvg = url.toLowerCase().contains('.svg');
       return Align(
         alignment: item.isUser ? Alignment.centerRight : Alignment.centerLeft,
         child: GestureDetector(
@@ -202,12 +204,21 @@ class ChatBubble extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 240, maxHeight: 300),
-              child: Image.network(url, fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => Container(
-                    width: 200, height: 120,
-                    color: Colors.grey.shade200,
-                    child: const Icon(Icons.broken_image_outlined, color: Colors.grey),
-                  )),
+              child: isSvg
+                  ? SvgPicture.network(url, fit: BoxFit.contain,
+                      placeholderBuilder: (_) => Container(width: 200, height: 120, color: Colors.grey.shade200),
+                      // SVG 无固有尺寸时 SvgPicture 会报错，回退文件卡片式占位避免破图。
+                      errorBuilder: (_, __, ___) => Container(
+                        width: 200, height: 120,
+                        color: Colors.grey.shade200,
+                        child: const Icon(Icons.broken_image_outlined, color: Colors.grey),
+                      ))
+                  : Image.network(url, fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => Container(
+                        width: 200, height: 120,
+                        color: Colors.grey.shade200,
+                        child: const Icon(Icons.broken_image_outlined, color: Colors.grey),
+                      )),
             ),
           ),
         ),
@@ -546,6 +557,12 @@ class ChatBubble extends StatelessWidget {
       tableHead: TextStyle(fontSize: 14, height: 1.5, color: color, fontWeight: FontWeight.w700),
       code: TextStyle(fontSize: 13, color: color, backgroundColor: codeBg),
       tableCellsDecoration: BoxDecoration(border: Border.all(color: pal.tableBorder)),
+      // 官方内置表格滚动：tableColumnWidth 为 IntrinsicColumnWidth 时，flutter_markdown_plus 自动包
+      // SingleChildScrollView(horizontal)+Scrollbar（builder.dart:448）。默认 FlexColumnWidth 会均分列宽
+      // 窄屏挤成一列一字且不溢出→滚不动。IntrinsicColumnWidth 按内容撑开，超出屏宽官方自动可滚。
+      tableColumnWidth: const IntrinsicColumnWidth(),
+      tableBorder: TableBorder.all(color: pal.tableBorder, width: 1),
+      tableScrollbarThumbVisibility: false,
       blockquoteDecoration: BoxDecoration(
         color: pal.chipBg,
         border: Border(left: BorderSide(width: 3, color: pal.tableBorder)),
@@ -556,7 +573,7 @@ class ChatBubble extends StatelessWidget {
     return MarkdownBody(
       data: fixTableSeparators(text),
       styleSheet: base,
-      builders: {'pre': CodeBlockBuilder(), 'a': LinkBuilder(), 'table': TableBuilder()},
+      builders: {'pre': CodeBlockBuilder(), 'a': LinkBuilder()},
       imageBuilder: mdImageBuilder,
       selectable: selectable,
       contextMenuBuilder: _mdContextMenu,
