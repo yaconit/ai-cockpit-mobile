@@ -107,14 +107,7 @@ extension MainPhoto on DevicePageState {
       if (mounted) _snack('请先连接网关');
       return;
     }
-    FilePickerResult? r;
-    try {
-      r = await FilePicker.platform.pickFiles(allowMultiple: false, type: FileType.any);
-    } catch (e) {
-      if (mounted) _snack('选文件失败: $e');
-      return;
-    }
-    final path = r?.files.single.path;
+    final path = await pickNativeFile();
     if (path == null) return;
     if (mounted) _snack('文件上传中…');
     final err = await cli.sendFile(path);

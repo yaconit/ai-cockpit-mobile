@@ -2,6 +2,16 @@ import 'package:flutter/services.dart';
 
 const MethodChannel _fileChannel = MethodChannel('com.cockpit/cockpit/tsnet');
 
+/// 原生选任意文件（ACTION_OPEN_DOCUMENT，零第三方依赖）。返回本地文件绝对路径；null=取消/失败。
+Future<String?> pickNativeFile() async {
+  try {
+    final path = await _fileChannel.invokeMethod<String>('pickFile');
+    return (path != null && path.isNotEmpty) ? path : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// 起 Android 原生「打开方式」选择器（浏览器/WPS/文本编辑器…）。
 /// 返回 true=已弹出选择器；false=失败（调用方回退 url_launcher/复制）。
 Future<bool> openWithChooser(String url, String mime) async {

@@ -1,6 +1,8 @@
 package com.cockpit.cockpit_mobile
 
 import android.content.Intent
+import android.app.Activity
+import android.provider.OpenableColumns
 import android.net.Uri
 import android.net.VpnService
 import android.os.Bundle
@@ -13,6 +15,8 @@ import android.telephony.TelephonyManager
 import android.telecom.TelecomManager
 import android.os.Build
 import androidx.annotation.RequiresApi
+import java.io.File
+import java.io.FileOutputStream
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -27,6 +31,11 @@ class MainActivity : FlutterActivity() {
     // 通话状态监听：原生 TelephonyCallback 把 IDLE/RINGING/OFFHOOK 推给 Dart。
     private var callSink: EventChannel.EventSink? = null
     private var telephonyCallback: Any? = null
+
+    // 原生选任意文件（零依赖）：ACTION_OPEN_DOCUMENT 选中后 copy 到 cache 返回真实路径。
+    // FlutterActivity 继承 android.app.Activity（非 ComponentActivity），无 registerForActivityResult，
+    // 用旧式 startActivityForResult + onActivityResult。
+    private var pendingFileResult: MethodChannel.Result? = null
 
     private data class PendingCfg(
         val loginServer: String,
@@ -83,6 +92,23 @@ class MainActivity : FlutterActivity() {
                 "tailnetIPs" -> result.success(emptyList<String>())
                 "startForward" -> result.error("not_ready", "tsnet runs in :vpn process; forward not wired yet", null)
                 "stopForward" -> result.success(true)
+                "pickFile" -> {
+                    if (pendingFileResult != null) {
+                        result.error("busy", "上一次选择未完成", null)
+                    } else {
+                        pendingFileResult = result
+                        try {
+                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                            }
+                            startActivityForResult(intent, REQ_PICK_FILE)
+                        } catch (e: Exception) {
+                            pendingFileResult = null
+                            result.error("pick_failed", e.message, null)
+                        }
+                    }
+                }
                 "openWithChooser" -> {
                     val url = call.argument<String>("url") ?: ""
                     if (url.isEmpty()) {
@@ -433,7 +459,21 @@ class MainActivity : FlutterActivity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == VPN_REQ) { startVpnService() }
+        if (requestCode == VPN_REQ) { startVpnService(); return }
+        if (requestCode == REQ_PICK_FILE) {
+            val r = pendingFileResult
+            pendingFileResult = null
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null) {
+                r?.success(null)
+            } else {
+                try {
+                    r?.success(copyPickedUriToCache(uri))
+                } catch (e: Exception) {
+                    r?.error("copy_failed", e.message, null)
+                }
+            }
+        }
     }
 
     // 起 CockpitVpnService（:vpn 进程），配置经 extras 注入；tsnet 在该进程内启动。
@@ -521,11 +561,31 @@ class MainActivity : FlutterActivity() {
         telephonyCallback = null
     }
 
+    // 把 ACTION_OPEN_DOCUMENT 选中的 content:// Uri 拷到本 App cache 目录，返回可被 dart File 读的真实路径。
+    // content Uri 不能被 dart 直接当文件读，必须落地。文件名从 OpenableColumns.DISPLAY_NAME 取（带后缀，
+    // 后端按后缀定落盘扩展名）。
+    private fun copyPickedUriToCache(uri: Uri): String {
+        var name = "file.bin"
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) c.getString(idx)?.let { if (it.isNotEmpty()) name = it }
+            }
+        }
+        val safe = name.replace(Regex("[/\\\\:*?\"<>|]"), "_")
+        val out = File(cacheDir, "picked_${System.currentTimeMillis()}_$safe")
+        contentResolver.openInputStream(uri)?.use { input ->
+            FileOutputStream(out).use { output -> input.copyTo(output) }
+        } ?: throw IllegalStateException("openInputStream null")
+        return out.absolutePath
+    }
+
     companion object {
         const val CHANNEL = "com.cockpit/cockpit/tsnet"
         private const val SIM_CHANNEL = "com.cockpit/cockpit/sim"
         private const val PHONE_CHANNEL = "com.cockpit/cockpit/phone"
         private const val CALL_EVENT_CHANNEL = "com.cockpit/cockpit/call_events"
         private const val VPN_REQ = 0x5c01
+        private const val REQ_PICK_FILE = 0x5c02
     }
 }

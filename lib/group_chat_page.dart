@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:file_picker/file_picker.dart';
+import 'file_open.dart';
 
 import 'agent_api.dart';
 import 'chat_area.dart';
@@ -195,14 +195,7 @@ class _GroupChatPageState extends State<GroupChatPage> {
     );
     if (pick == null) return;
     if (pick == _GPick.file) {
-      FilePickerResult? r;
-      try {
-        r = await FilePicker.platform.pickFiles(allowMultiple: false, type: FileType.any);
-      } catch (e) {
-        _snack('选文件失败: $e');
-        return;
-      }
-      final path = r?.files.single.path;
+      final path = await pickNativeFile();
       if (path == null) return;
       _snack('文件上传中…');
       final e = await c.sendGroupFile(path);
