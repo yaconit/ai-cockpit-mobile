@@ -25,6 +25,30 @@ extension IotUpload on IotDeviceClient {
     return null;
   }
 
+  // 单聊发任意文件：上传（/device/upload 不限类型）→ 加右侧文件气泡。返回 null=成功，非空=错误文本。
+  Future<String?> sendFile(String filePath) async {
+    final (url, err) = await _uploadVideo(filePath);
+    if (err != null) return err;
+    final name = filePath.split(Platform.pathSeparator).last;
+    chatItems.add(ChatItem.fileUrl(name, url, isUser: true));
+    if (chatItems.length > 60) chatItems.removeAt(0);
+    _notify();
+    return null;
+  }
+
+  // 群发任意文件：上传（后端按 cur_group 落群）→ 加群右侧文件气泡。返回 null=成功，非空=错误文本。
+  Future<String?> sendGroupFile(String filePath) async {
+    final (url, err) = await _uploadVideo(filePath);
+    if (err != null) return err;
+    final name = filePath.split(Platform.pathSeparator).last;
+    final it = ChatItem.fileUrl(name, url, isUser: true);
+    it.senderName = '我';
+    groupItems.add(it);
+    if (groupItems.length > 200) groupItems.removeAt(0);
+    _notify();
+    return null;
+  }
+
   // multipart 上传到 /device/upload，返回 (url, error)。url 为后端已带鉴权参数的完整 /device/media URL。
   Future<(String url, String? error)> _uploadVideo(String filePath) async {
     if (!await _ensureOnline()) return ('', '连接未就绪，发送失败');

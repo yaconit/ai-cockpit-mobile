@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 
 import 'agent_api.dart';
 import 'chat_area.dart';
@@ -15,7 +16,7 @@ import 'main.dart';
 import 'theme_colors.dart';
 import 'voice_ptt.dart';
 
-enum _GPick { camera, gallery }
+enum _GPick { camera, gallery, file }
 
 bool _isVideoPath(String p) {
   final s = p.toLowerCase();
@@ -186,12 +187,28 @@ class _GroupChatPageState extends State<GroupChatPage> {
             children: [
               Expanded(child: _gAction(ctx, Icons.photo_camera, '拍照', _GPick.camera)),
               Expanded(child: _gAction(ctx, Icons.photo_library, '从相册选择', _GPick.gallery)),
+              Expanded(child: _gAction(ctx, Icons.insert_drive_file_outlined, '文件', _GPick.file)),
             ],
           ),
         ),
       ),
     );
     if (pick == null) return;
+    if (pick == _GPick.file) {
+      FilePickerResult? r;
+      try {
+        r = await FilePicker.platform.pickFiles(allowMultiple: false, type: FileType.any);
+      } catch (e) {
+        _snack('选文件失败: $e');
+        return;
+      }
+      final path = r?.files.single.path;
+      if (path == null) return;
+      _snack('文件上传中…');
+      final e = await c.sendGroupFile(path);
+      _snack(e ?? '已发送文件');
+      return;
+    }
     final picker = ImagePicker();
     List<XFile> picked = const [];
     try {

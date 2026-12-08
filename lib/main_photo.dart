@@ -1,6 +1,6 @@
 part of 'main.dart';
 
-enum _MediaPick { camera, gallery }
+enum _MediaPick { camera, gallery, file }
 
 bool _isVideoPath(String p) {
   final s = p.toLowerCase();
@@ -45,12 +45,17 @@ extension MainPhoto on DevicePageState {
             children: [
               Expanded(child: _mediaAction(ctx, Icons.photo_camera, '拍照', _MediaPick.camera)),
               Expanded(child: _mediaAction(ctx, Icons.photo_library, '从相册选择', _MediaPick.gallery)),
+              Expanded(child: _mediaAction(ctx, Icons.insert_drive_file_outlined, '文件', _MediaPick.file)),
             ],
           ),
         ),
       ),
     );
     if (src == null) return;
+    if (src == _MediaPick.file) {
+      await _pickAndSendFile();
+      return;
+    }
     final picker = ImagePicker();
     List<XFile> picked = const [];
     try {
@@ -93,6 +98,28 @@ extension MainPhoto on DevicePageState {
     // 发图触发的重连可能走 client 内部路径连上，changes 流时序不可靠，主动读 _client.state 兜底同步 _state。
     if (mounted) setState(() => _state = _client?.state ?? _state);
     if (mounted) _snack(fail ?? '已发送 $sent 个媒体');
+  }
+
+  // 选任意文件 → multipart 上传 /device/upload（不限类型）→ 本地加右侧文件气泡。
+  Future<void> _pickAndSendFile() async {
+    final cli = _client;
+    if (cli == null || _state != ConnState.online) {
+      if (mounted) _snack('请先连接网关');
+      return;
+    }
+    FilePickerResult? r;
+    try {
+      r = await FilePicker.platform.pickFiles(allowMultiple: false, type: FileType.any);
+    } catch (e) {
+      if (mounted) _snack('选文件失败: $e');
+      return;
+    }
+    final path = r?.files.single.path;
+    if (path == null) return;
+    if (mounted) _snack('文件上传中…');
+    final err = await cli.sendFile(path);
+    if (mounted) setState(() => _state = _client?.state ?? _state);
+    if (mounted) _snack(err ?? '已发送文件');
   }
 
   // 选视频 → multipart 上传 /device/upload → 本地加右侧视频气泡（后端落会话/群）。

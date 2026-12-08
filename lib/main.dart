@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'agent_picker.dart';
@@ -138,6 +139,7 @@ class DevicePageState extends State<DevicePage>
   @override
   void initState() {
     super.initState();
+    debugPrint('[BUILD] v-table-fix-20261208-2042');
     WidgetsBinding.instance.addObserver(this);
     _text.addListener(() { if (mounted) setState(() {}); });
     _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat();
@@ -343,7 +345,9 @@ class DevicePageState extends State<DevicePage>
       }
       if (mounted) setState(() => _agent = a);
       _applyOutputRate(a);
-      if (a != null) await _loadHistory(api, force: forceHistory, replace: replace);
+      if (a != null) await _loadHistory(api, force: forceHistory, replace: replace, sessionId: _openSessionId);
+      // 重连后 core 端 cur_session 随新连接重置，重新上报当前会话 key（非主会话不丢订阅）。
+      if (_subKey.isNotEmpty) _client?.subscribeSession(_subKey);
     } catch (e) {
       debugPrint('[AGENT] currentAgent THROW $e');
     }
@@ -353,7 +357,7 @@ class DevicePageState extends State<DevicePage>
   }
 
   // 拉取当前员工主会话历史并灌进气泡（切员工/重连后恢复上下文）。
-  Future<void> _loadHistory(AgentApi api, {bool force = false, bool replace = false}) async {
+  Future<void> _loadHistory(AgentApi api, {bool force = false, bool replace = false, String sessionId = ''}) async {
     // replace=true（切员工/切项目）：先清空旧员工气泡（消除窜台），空窗期显「加载中…」占位（消除空白闪烁）。
     if (replace) {
       _historyLoading = true;
@@ -361,7 +365,8 @@ class DevicePageState extends State<DevicePage>
       if (mounted) setState(() {});
     }
     try {
-      final rows = await api.history();
+      // sessionId 非空=非主会话（心跳/任务/定时）：按 sid 拉历史；否则拉当前绑定员工主会话。
+      final rows = sessionId.isNotEmpty ? await api.sessionHistory(sessionId) : await api.history();
       _client?.loadHistory(rows, force: force, replace: replace);
     } catch (_) {}
     _historyLoading = false;
@@ -437,10 +442,14 @@ class DevicePageState extends State<DevicePage>
     await _bindAgent(api, picked);
   }
 
-  // 壳层（员工列表）点员工切绑定：复用本页已建连接，不重连。
-  Future<void> bindFromList(AgentInfo a) async {
-    // 切回当前已绑的同一员工：不 abort、不清空气泡、不重绑。否则会把还在跑的推理中断（切出再切回同一会话“中断”根因）。
-    if (_agent?.id == a.id && _client != null) return;
+  // 壳层（会话/员工列表）点会话切绑定：复用本页已建连接，不重连。
+  // sessionKey/sessionId 非空=打开的是该员工的非主会话（心跳/任务/定时）：订阅该会话 key
+  // （core 发消息落点/实时流转推按它定位）+ 按 sessionId 拉历史；空=普通主会话。
+  Future<void> bindFromList(AgentInfo a, {String sessionKey = '', String sessionId = ''}) async {
+    _openSessionId = sessionId;
+    // 切回当前已绑的同一员工且同一会话：不 abort、不清空气泡、不重绑。否则会把还在跑的推理中断。
+    if (_agent?.id == a.id && _client != null && _subKey == sessionKey) return;
+    _subKey = sessionKey;
     // 切会话：清空输入框草稿（不跨会话残留）。
     _text.clear();
     // 切员工：局部静音按全局默认重置。
@@ -454,7 +463,9 @@ class DevicePageState extends State<DevicePage>
     _historyLoading = true;
     _client?.clearChat();
     if (mounted) setState(() {});
-    await _bindAgent(api, a);
+    // 订阅会话（core 据 sessionKey 定位发消息落点与实时流转推）。
+    _client?.subscribeSession(sessionKey);
+    await _bindAgent(api, a, sessionKey: sessionKey, sessionId: sessionId);
   }
 
   // 项目切换后刷新会话：清空气泡 + 重拉当前员工（按新激活项目）+ 重拉历史。
@@ -530,7 +541,12 @@ class DevicePageState extends State<DevicePage>
   // 聊天页局部开关：只改本页 client，不动全局默认。
   void toggleTtsFromSettings() => _toggleTts();
 
-  Future<void> _bindAgent(AgentApi api, AgentInfo a) async {
+  // 当前打开会话的 sessionId（非主会话拉历史用）与订阅 key（去重用）。
+  String _openSessionId = '';
+  String _subKey = '';
+
+  // 切员工/切会话后重绑 + 拉历史：sessionKey/sessionId 非空=非主会话，按 sessionId 拉历史并订阅 key。
+  Future<void> _bindAgent(AgentApi api, AgentInfo a, {String sessionKey = '', String sessionId = ''}) async {
     try {
       await api.bind(a.id);
       // 改绑成功后立刻再拉一次刷新卡片（契约要求）
@@ -541,8 +557,12 @@ class DevicePageState extends State<DevicePage>
       _client?.agentRunStatus = (fresh ?? a).status;
       _applyOutputRate(fresh ?? a);
       // 切员工：不预先清空（避免先渲染空白再填的闪烁），由 loadHistory 拿到新员工历史后原子替换。
-      await _loadHistory(api, replace: true);
+      await _loadHistory(api, replace: true, sessionId: sessionId);
     } catch (e) {
+      // bind/currentAgent 抛异常时 _loadHistory 未执行，bindFromList 预置的 _historyLoading 不会被清
+      // → 永久卡「加载中…」。这里兜底清加载态（_loadHistory 正常路径已自行清，不冲突）。
+      _historyLoading = false;
+      if (mounted) setState(() {});
       _snack('切换失败: $e');
     }
   }
