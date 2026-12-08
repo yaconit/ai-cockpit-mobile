@@ -12,6 +12,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'agent_api.dart';
 import 'chat_item.dart';
+import 'history_parse.dart';
 import 'ws_url.dart';
 
 export 'chat_item.dart';
@@ -91,6 +92,9 @@ class IotDeviceClient {
   final List<ChatItem> groupItems = <ChatItem>[];
   /// 当前订阅的群 id（0=未订阅）。切换群时先退订旧的再订新的。
   int _subscribedGroupId = 0;
+  /// 当前订阅的单聊会话 key（agent:main / heartbeat:xxx:main / task:xxx 等）。打开哪条会话就上报哪条；
+  /// core 据此定位发消息落点与实时流转推（同一员工多会话不串台）。空=未上报（core 默认 agent:main）。
+  String _subscribedSessionKey = '';
   /// 待显示字幕缓存：subtitle 帧到达先入此队，等对应 PCM 段 _playSegment 真正开播时才按序刷进 chatItems，
   /// 保证字幕与语音逐句同步（播哪句出哪句）。
   final List<String> _pendingSubs = [];
@@ -229,6 +233,12 @@ class IotDeviceClient {
   }
 
   void _endTurn() {
+    for (var i = chatItems.length - 6; i < chatItems.length; i++) {
+      if (i < 0) continue;
+      final it = chatItems[i];
+      final t = it.text;
+      debugPrint('[DUMP] #$i user=${it.isUser} seq=${it.seq} textLen=${t.length} sentCnt=${it.sentences.length} text=${t.length < 24 ? t : t.substring(0, 24)}');
+    }
     _interrupted = false;
     final wasThinking = thinking;
     thinking = false; // 一轮结束思考必结束：连续会话 core 不推 think on=0 时防「思考中」残留。
@@ -407,6 +417,8 @@ class IotDeviceClient {
     if (rms >= _vadStartRms) _lastVoiceActiveMs = DateTime.now().millisecondsSinceEpoch;
     if (!_inUtterance) {
       if (rms >= _vadStartRms) {
+        // 压缩中不监听语音输入：不起句、不上行（与 PC 同步，core 正在压缩上下文不能接新轮）。
+        if (compacting) return;
         // 用户起句：若正在播报则立即打断（停当前段 + 作废旧段）。录音走 voiceCommunication 源（系统 AEC
         // 已消除喇叭里 AI 播报声被麦克风回采的残留），起句阈 rms 过阈基本为用户真人声，不会自打断循环。
         if (_playing || speaking) { debugPrint('[BARGE] vad-start while playing -> stopSpeaking'); unawaited(stopSpeaking()); }
@@ -627,8 +639,10 @@ class IotDeviceClient {
 
   bool get online => state == ConnState.online;
 
-  String? _lastSentText;
-  int _lastSentAtMs = 0;
+  // 本地已显的发送文本队列（归一化 + 时间戳）：回推 user_text 按序消费匹配项判重。
+  // 只记最后一条会在「连发多条」或「回推经 wake_inbox 排队延迟」时漏匹配→双气泡。
+  final List<(String, int)> _sentQueue = [];
+  static const int _sentDupWindowMs = 15000;
 
   // 文字上行：发 talk_text 帧 + 本地立即加右气泡。网关会回推 user_text，靠 _isDupSent 去重。
   void sendText(String text) {
@@ -638,24 +652,21 @@ class IotDeviceClient {
     _appendText(t, isUser: true);
     _newBubblePending = true;
     _resetForNewTurn();
-    _lastSentText = t;
-    _lastSentAtMs = DateTime.now().millisecondsSinceEpoch;
+    _sentQueue.add((_normText(t), DateTime.now().millisecondsSinceEpoch));
+    if (_sentQueue.length > 20) _sentQueue.removeAt(0);
     _notify();
   }
 
-  // 本地已显的发送文本，在 3s 窗口内与回推 user_text 归一化相同则判重丢弃（避免双气泡）。
+  // 本地已显的发送文本，在队列里找归一化相同且未过窗的项则判重丢弃（避免双气泡）。
   bool _isDupSent(String text) {
-    final last = _lastSentText;
-    if (last == null) return false;
-    if (DateTime.now().millisecondsSinceEpoch - _lastSentAtMs > 3000) {
-      _lastSentText = null;
-      return false;
-    }
-    if (text.replaceAll(RegExp(r'\s+'), '') == last.replaceAll(RegExp(r'\s+'), '')) {
-      _lastSentText = null;
-      return true;
-    }
-    return false;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _sentQueue.removeWhere((e) => now - e.$2 > _sentDupWindowMs);
+    final n = _normText(text);
+    if (n.isEmpty) return false;
+    final idx = _sentQueue.indexWhere((e) => e.$1 == n);
+    if (idx < 0) return false;
+    _sentQueue.removeAt(idx);
+    return true;
   }
 
   void _onClosed() {
