@@ -649,8 +649,9 @@ class IotDeviceClient {
     final t = text.trim();
     if (t.isEmpty) return;
     _send({'t': 'talk_text', 'text': t});
-    _appendText(t, isUser: true);
+    // 用户主动发文字必独立成气泡：先置 pending 再 append，否则上一条也是 user 气泡时会被并进上一条。
     _newBubblePending = true;
+    _appendText(t, isUser: true);
     _resetForNewTurn();
     _sentQueue.add((_normText(t), DateTime.now().millisecondsSinceEpoch));
     if (_sentQueue.length > 20) _sentQueue.removeAt(0);

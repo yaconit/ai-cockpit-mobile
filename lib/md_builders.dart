@@ -163,11 +163,14 @@ class TableBuilder extends MarkdownElementBuilder {
     }
     if (rows.isEmpty) return null;
     final cols = rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
-    // 固定列宽：IntrinsicColumnWidth 在 flutter_markdown block 里被父约束压在一屏内，列被挤窄、
-    // 文字竖排且未超出容器→无法横向滚。改固定列宽后表格总宽=cols*colW 确定，超出屏宽即可滚。
+    // 固定列宽 + 屏宽硬上限：flutter_markdown block 被放进无界宽容器时，SingleChildScrollView
+    // 会按 Table 宽 shrink-wrap（自身不滚、超出部分被外层裁切）。用屏宽做 maxWidth 强制其 bounded，
+    // Table 总宽=cols*colW 超出屏宽才能横向滚。列内 softWrap 换行不竖排。
     const double colW = 130;
+    final double maxW = MediaQuery.of(context).size.width - 48;
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
+      constraints: BoxConstraints(maxWidth: maxW),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: ConstrainedBox(
@@ -185,18 +188,18 @@ class TableBuilder extends MarkdownElementBuilder {
                         child: Text(
                           c < row.length ? row[c].text : '',
                           softWrap: true,
-                        style: TextStyle(
-                          fontSize: 14,
-                          height: 1.4,
-                          fontWeight: (c < row.length && row[c].bold) ? FontWeight.w700 : FontWeight.normal,
-                          color: preferredStyle?.color,
+                          style: TextStyle(
+                            fontSize: 14,
+                            height: 1.4,
+                            fontWeight: (c < row.length && row[c].bold) ? FontWeight.w700 : FontWeight.normal,
+                            color: preferredStyle?.color,
+                          ),
                         ),
                       ),
-                    ),
-                ],
-              ),
-          ],
-        ),
+                  ],
+                ),
+            ],
+          ),
         ),
       ),
     );
