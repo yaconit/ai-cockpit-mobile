@@ -30,6 +30,16 @@ extension IotFrames on IotDeviceClient {
     _segCtl.sink.add((seg, _playGen));
   }
 
+  void _dumpTail() {
+    final n = chatItems.length;
+    final tail = n <= 6 ? chatItems : chatItems.sublist(n - 6);
+    for (var i = 0; i < tail.length; i++) {
+      final it = tail[i];
+      final t = it.text;
+      debugPrint('[DUMP] #$i user=${it.isUser} seq=${it.seq} textLen=${t.length} sentCnt=${it.sentences.length} text=${t.length < 20 ? t : t.substring(0, 20)}');
+    }
+  }
+
   void _onText(String raw) {
     final Map<String, dynamic> v;
     try {
@@ -50,6 +60,11 @@ extension IotFrames on IotDeviceClient {
         // 网关每条 assistant 消息边界推一次 reply_start = 气泡边界：每个 reply_start 开一个新气泡，
         // 与 PC 端每条 assistant 消息一个气泡对齐（core 一轮多工具轮会发多个 reply_start = 多个气泡）。
         debugPrint('[BUBBLE] reply_start -> new bubble');
+        for (var i = chatItems.length - 3; i < chatItems.length; i++) {
+          if (i < 0) continue;
+          final it = chatItems[i];
+          debugPrint('[RSDUMP] #$i user=${it.isUser} seq=${it.seq} textLen=${it.text.length} sentCnt=${it.sentences.length}');
+        }
         _newBubblePending = true;
         // 不在 reply_start 复位 _interrupted：abort 未调（只停播报不停生成），网关本轮会继续推段，
         // 本轮内多次 running→reply_start 会误复位打断致延续播报。打断持续到本轮 reply_end 复位。
@@ -60,11 +75,13 @@ extension IotFrames on IotDeviceClient {
         break;
       case 'reply_end':
         // 本轮回复结束（权威信号）：统一走 _endTurn（复位打断 + 清高亮 + 置 idle）。
+        debugPrint('[FRM] reply_end');
         _endTurn();
         break;
       case 'agent_status':
         // core 在 session_status running 时推 running（思考/调工具阶段，早于出文字），结束推 idle。
         final st = (v['status'] as String?)?.trim() ?? '';
+        debugPrint('[FRM] agent_status st=$st');
         if (st == 'running') {
           if (agentRunStatus != 'running') {
             agentRunStatus = 'running';
@@ -80,7 +97,6 @@ extension IotFrames on IotDeviceClient {
         // 否则拼接后 markdown 结构被破坏（流式渲染错乱，重进走 history 完整 text 才正常）。
         final text = v['text'] as String? ?? '';
         if (text.isNotEmpty) {
-          debugPrint('[SUBT] newBubble=$_newBubblePending lastIsText=${chatItems.isNotEmpty && chatItems.last.isText && !chatItems.last.isUser} lastNorm=${(() { final l = chatItems.isNotEmpty ? chatItems.last : null; final t = (l != null && l.isText) ? l.text : ''; final n = t.replaceAll(RegExp(r'[\s\p{P}\p{S}]', unicode: true), ''); return n.length < 20 ? n : n.substring(0, 20); })()} frag=${text.length < 16 ? text : text.substring(0, 16)}');
           // token 字幕流：只负责气泡全文实时显示（_appendText 累积）。
           // 不切 PCM 段：段边界严格 = speak_text 边界（句边界），subtitle 是 token 碎片与 PCM 不同链路，
           // 在此切段会切出无对应句子的段 → PCM 段数 > 句子数 → 播放时两队列错位、高亮跑错气泡。
@@ -119,7 +135,10 @@ extension IotFrames on IotDeviceClient {
         break;
       case 'user_text':
         final text = (v['text'] as String?)?.trim() ?? '';
-        if (text.isNotEmpty && !_isDupSent(text)) {
+        // _isDupSent 有副作用（命中即从队列消费），只能调一次；调两次会第二次队列已空误判不重复→双气泡。
+        final dup = _isDupSent(text);
+        debugPrint('[FRM] user_text len=${text.length} dup=$dup');
+        if (text.isNotEmpty && !dup) {
           _appendText(text, isUser: true);
           _notify();
         }
