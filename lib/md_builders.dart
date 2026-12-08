@@ -167,40 +167,47 @@ class TableBuilder extends MarkdownElementBuilder {
     // 会按 Table 宽 shrink-wrap（自身不滚、超出部分被外层裁切）。用屏宽做 maxWidth 强制其 bounded，
     // Table 总宽=cols*colW 超出屏宽才能横向滚。列内 softWrap 换行不竖排。
     const double colW = 130;
-    final double maxW = MediaQuery.of(context).size.width - 48;
+    // LayoutBuilder 取气泡给的真实可用宽（bounded），强制 SingleChildScrollView 不 shrink-wrap。
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
-      constraints: BoxConstraints(maxWidth: maxW),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: colW),
-          child: Table(
-            defaultColumnWidth: const FixedColumnWidth(colW),
-            border: TableBorder.all(color: pal.tableBorder, width: 1),
-            children: [
-              for (final row in rows)
-                TableRow(
+      child: LayoutBuilder(
+        builder: (context, cbox) {
+          final maxW = cbox.maxWidth.isFinite ? cbox.maxWidth : 320.0;
+          return SizedBox(
+            width: maxW,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: colW),
+                child: Table(
+                  defaultColumnWidth: const FixedColumnWidth(colW),
+                  border: TableBorder.all(color: pal.tableBorder, width: 1),
                   children: [
-                    for (var c = 0; c < cols; c++)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        child: Text(
-                          c < row.length ? row[c].text : '',
-                          softWrap: true,
-                          style: TextStyle(
-                            fontSize: 14,
-                            height: 1.4,
-                            fontWeight: (c < row.length && row[c].bold) ? FontWeight.w700 : FontWeight.normal,
-                            color: preferredStyle?.color,
-                          ),
-                        ),
+                    for (final row in rows)
+                      TableRow(
+                        children: [
+                          for (var c = 0; c < cols; c++)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              child: Text(
+                                c < row.length ? row[c].text : '',
+                                softWrap: true,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  height: 1.4,
+                                  fontWeight: (c < row.length && row[c].bold) ? FontWeight.w700 : FontWeight.normal,
+                                  color: preferredStyle?.color,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                   ],
                 ),
-            ],
-          ),
-        ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
