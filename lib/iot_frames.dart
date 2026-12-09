@@ -129,6 +129,9 @@ extension IotFrames on IotDeviceClient {
         final dup = _isDupSent(text);
         debugPrint('[FRM] user_text len=${text.length} dup=$dup');
         if (text.isNotEmpty && !dup) {
+          // PC 端真人发的用户消息到达=新轮边界：打断当前播报（停当前段+压制旧轮），
+          // 与本地 sendText 一致。dup=true 是本端自己发的回推，sendText 已打断，不重复。
+          _resetForNewTurn();
           _appendText(text, isUser: true);
           _notify();
         }
