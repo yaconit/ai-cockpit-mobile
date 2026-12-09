@@ -127,6 +127,7 @@ extension MainView on DevicePageState {
       onTapAudio: (it) => _client?.toggleVoicePlayback(it),
       mediaUrl: (p) => _client?.mediaUrl(p) ?? '',
       askAI: _askAI,
+      speaking: _speaking,
     );
   }
 

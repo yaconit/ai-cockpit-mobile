@@ -19,6 +19,7 @@ class ChatArea extends StatefulWidget {
     required this.mediaUrl,
     required this.askAI,
     this.avatarBuilder,
+    this.speaking = false,
   });
 
   final List<ChatItem> items;
@@ -30,6 +31,8 @@ class ChatArea extends StatefulWidget {
   final String Function(String path) mediaUrl;
   final ValueChanged<String> askAI;
   final Widget Function(ChatItem)? avatarBuilder;
+  // 语音播报进行中：为 true 时不拉底（只居中当前高亮气泡），避免新气泡产生把页面拉底又跳回致抖动。
+  final bool speaking;
 
   @override
   State<ChatArea> createState() => _ChatAreaState();
@@ -94,7 +97,7 @@ class _ChatAreaState extends State<ChatArea> {
           if (c != null) Scrollable.ensureVisible(c, alignment: 0.5, duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
         });
       }
-    } else if (sigChanged) {
+    } else if (sigChanged && !widget.speaking) {
       // 非播报增量（尤其含图片/媒体气泡）：图片异步布局使 maxScrollExtent 偏小，
       // 单次 animateTo 会停在图片上方。双 postFrame：第一次 animateTo，第二次再 jumpTo
       // 覆盖图片布局后 maxScrollExtent 变大。二次回调再判 _stickToBottom，防用户期间上滑被强拉回底。
