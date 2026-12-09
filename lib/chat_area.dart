@@ -115,9 +115,16 @@ class _ChatAreaState extends State<ChatArea> {
       children: [
         NotificationListener<ScrollNotification>(
           onNotification: (n) {
-            if (n is ScrollUpdateNotification && n.dragDetails != null && _scroll.hasClients) {
+            if (n is ScrollUpdateNotification && _scroll.hasClients) {
               final atBottom = _scroll.position.pixels >= _scroll.position.maxScrollExtent - 40;
-              if (atBottom != _stickToBottom) setState(() => _stickToBottom = atBottom);
+              // 只要当前不在底部就解除 stick（不限 dragDetails）：快速上滑 fling 抬手后惯性
+              // 滚动 dragDetails=null，旧逻辑不更新判定致 _stickToBottom 残留 true → 新气泡拉底抖动。
+              // 仅手指主动拖回底部才重新 stick（避免新气泡 jumpTo 自身触发的通知误置）。
+              if (!atBottom) {
+                if (_stickToBottom) setState(() => _stickToBottom = false);
+              } else if (n.dragDetails != null) {
+                if (!_stickToBottom) setState(() => _stickToBottom = true);
+              }
             }
             return false;
           },
