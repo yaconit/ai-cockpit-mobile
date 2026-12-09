@@ -105,31 +105,14 @@ extension IotFrames on IotDeviceClient {
         }
         break;
       case 'speak_text':
-        // 网关逐句播报：每段 PCM 前推一帧该句完整文本。驱动 sentences + 高亮。
+        // 整句语音文本：不进气泡、不显示、不建气泡。仅用于 PCM 切段边界 + 高亮定位（_sentenceQueue）。
         final stext = (v['text'] as String?)?.trim() ?? '';
         if (stext.isNotEmpty) {
           // speak 阶段句边界=PCM 段边界：切上一段 PCM（token 流阶段无 PCM，此处才切）。
           _segFlushTimer?.cancel();
           _flushSeg();
-          // speak_text 可能先于 subtitle 到达：reply_start 只置 _newBubblePending 未建气泡，
-          // 此时 chatItems.last 仍是上一轮气泡，sentences 会加错气泡致本轮无高亮。先建本轮空气泡。
-          if (_newBubblePending) {
-            chatItems.add(ChatItem.text('', isUser: false));
-            _newBubblePending = false;
-          }
-          final b = chatItems.isNotEmpty ? chatItems.last : null;
-          if (b != null && b.isText && !b.isUser) {
-            b.sentences.add(stext);
-            // 与稍后入队的语音段按到达序配对（播到哪句高亮哪句）。存句文本而非绑死气泡：
-            // 一轮内多 reply_start 开多气泡时 chatItems.last 会错绑到最后气泡致高亮错位，
-            // 改存文本、播放时按内容匹配当前列表里该句所属气泡。
-            if (!_interrupted && !ttsMuted) {
-              _sentenceQueue.add(stext);
-              debugPrint('[SUB] add qLen=${_sentenceQueue.length}');
-            } else {
-              debugPrint('[SUB] skip-interrupted');
-            }
-            _notify();
+          if (!_interrupted && !ttsMuted) {
+            _sentenceQueue.add(stext);
           }
         }
         break;
