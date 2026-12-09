@@ -439,6 +439,12 @@ class IotDeviceClient {
       return;
     }
     _ws?.sink.add(chunk);
+    // 用户正在说一句期间若网关 TTS 插进来播：用户真人声过阈即打断播报（盖过用户）。
+    // barge-in 起句只在 !_inUtterance 触发，用户持续说时不再起句，故此处补拦。
+    if (rms >= _vadStartRms && (_playing || speaking)) {
+      debugPrint('[BARGE] user-speaking while playing -> stopSpeaking');
+      unawaited(stopSpeaking());
+    }
     // 收束判据用起句阈（rms<800 即算不再发声）：落在 600~800 的环境噪声/尾音不会无限续命，
     // 避免 _inUtterance 残留 true 导致 TTS 被 _waitNotSpeaking 拦死。
     if (rms >= _vadStartRms) {
