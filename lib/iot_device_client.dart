@@ -608,8 +608,8 @@ class IotDeviceClient {
       try { _curSeg.clear(); } catch (_) {}
     }
     _pendingSegs = 0;
-    // 发新消息=新轮边界：立即停正在播的旧轮当前段（_playGen++ 只作废未播段，不停在播的）。
-    // 只有本轮新产生的才播报，旧轮残留一律不再播。
+    // 发新消息=新轮边界：立即停正在播的旧轮当前段（与语音起句 barge-in 一致）。
+    // 旧轮后续未播段被 _turnAborted+gen 不匹配丢弃；新轮 reply_start 解除压制后播新回复。
     if (_playing || speaking) {
       _playing = false;
       speaking = false;
