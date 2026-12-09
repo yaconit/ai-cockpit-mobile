@@ -10,7 +10,7 @@ import 'theme_colors.dart';
 // 拍照/选图后的图片编辑页：裁剪 + 画笔/箭头/文字标注 + 撤销，完成回传合成后的 PNG 字节。
 // 坐标一律存「当前图片像素」坐标系；裁剪即时 destructive（应用后平移标注原点）。
 
-enum _Tool { pan, crop, pen, arrow, text }
+enum _Tool { pan, crop, pen, arrow }
 
 class _Stroke {
   _Stroke(this.color, this.width) : points = <Offset>[];
@@ -24,14 +24,6 @@ class _Arrow {
   Offset a, b;
   final ui.Color color;
   final double width;
-}
-
-class _TextNote {
-  _TextNote(this.pos, this.text, this.color, this.size);
-  Offset pos;
-  String text;
-  final ui.Color color;
-  final double size;
 }
 
 class ImageEditorPage extends StatefulWidget {
@@ -54,7 +46,12 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
   _Tool _tool = _Tool.pan;
   final List<_Stroke> _strokes = [];
   final List<_Arrow> _arrows = [];
-  final List<_TextNote> _texts = [];
+  // 拖动调位：pen/arrow 工具下按下命中已有笔画/箭头则整体平移。
+  _Stroke? _moveStroke;
+  _Arrow? _moveArrow;
+  Offset _moveStart = Offset.zero;
+  List<Offset>? _moveStrokeOrig;
+  Offset? _moveArrowA0, _moveArrowB0;
   final List<void Function()> _undo = [];
   ui.Color _color = const ui.Color(0xFFFF3B30);
   double _penWidth = 6;
@@ -138,11 +135,11 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
         onPanStart: _onPanStart,
         onPanUpdate: _onPanUpdate,
         onPanEnd: _onPanEnd,
-        onTapUp: _onTapUp,
         child: CustomPaint(
           painter: _EditorPainter(
             img: img, displayed: _displayed, strokes: _strokes, arrows: _arrows,
-            texts: _texts, crop: _crop, tool: _tool,
+            crop: _crop, tool: _tool,
+            cur: _cur, curArrow: _curArrow,
           ),
           size: Size.infinite,
         ),
@@ -184,10 +181,24 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
 
   void _onPanStart(DragStartDetails d) {
     if (_tool == _Tool.pen) {
-      _cur = _Stroke(_color, _penWidth)..points.add(_toImage(d.localPosition));
+      final hit = _hitStroke(_toImage(d.localPosition));
+      if (hit != null) {
+        _moveStroke = hit;
+        _moveStrokeOrig = List.of(hit.points);
+        _moveStart = _toImage(d.localPosition);
+      } else {
+        _cur = _Stroke(_color, _penWidth)..points.add(_toImage(d.localPosition));
+      }
     } else if (_tool == _Tool.arrow) {
       final p = _toImage(d.localPosition);
-      _curArrow = _Arrow(p, p, _color, _penWidth);
+      final hit = _hitArrow(p);
+      if (hit != null) {
+        _moveArrow = hit;
+        _moveArrowA0 = hit.a; _moveArrowB0 = hit.b;
+        _moveStart = p;
+      } else {
+        _curArrow = _Arrow(p, p, _color, _penWidth);
+      }
     } else if (_tool == _Tool.crop) {
       final p = _clampImage(_toImage(d.localPosition));
       _cropStart = p;
@@ -201,6 +212,24 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
   }
 
   void _onPanUpdate(DragUpdateDetails d) {
+    if (_moveStroke != null) {
+      final p = _toImage(d.localPosition);
+      final dx = p.dx - _moveStart.dx, dy = p.dy - _moveStart.dy;
+      final orig = _moveStrokeOrig!;
+      for (var i = 0; i < _moveStroke!.points.length; i++) {
+        _moveStroke!.points[i] = orig[i] + Offset(dx, dy);
+      }
+      setState(() {});
+      return;
+    }
+    if (_moveArrow != null) {
+      final p = _toImage(d.localPosition);
+      final d0 = p - _moveStart;
+      _moveArrow!.a = _moveArrowA0! + d0;
+      _moveArrow!.b = _moveArrowB0! + d0;
+      setState(() {});
+      return;
+    }
     if (_tool == _Tool.pen && _cur != null) {
       _cur!.points.add(_toImage(d.localPosition));
       setState(() {});
@@ -240,9 +269,12 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
   }
 
   void _onPanEnd(DragEndDetails d) {
+    if (_moveStroke != null) { _moveStroke = null; _moveStrokeOrig = null; return; }
+    if (_moveArrow != null) { _moveArrow = null; _moveArrowA0 = null; _moveArrowB0 = null; return; }
     if (_tool == _Tool.pen && _cur != null) {
       _strokes.add(_cur!);
-      _undo.add(() => _strokes.remove(_cur));
+      final s = _cur!;
+      _undo.add(() => _strokes.remove(s));
       _cur = null;
       setState(() {});
     } else if (_tool == _Tool.arrow && _curArrow != null) {
@@ -254,34 +286,44 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
     }
   }
 
-  void _onTapUp(TapUpDetails d) {
-    if (_tool == _Tool.text) _addText(_toImage(d.localPosition));
-  }
-
   Offset _clampImage(Offset p) {
     final img = _img!;
     return Offset(p.dx.clamp(0.0, img.width.toDouble()), p.dy.clamp(0.0, img.height.toDouble()));
   }
 
-  Future<void> _addText(Offset pos) async {
-    final ctrl = TextEditingController();
-    final res = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('添加文字'),
-        content: TextField(controller: ctrl, autofocus: true, decoration: const InputDecoration(hintText: '输入文字')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('确定')),
-        ],
-      ),
-    );
-    if (res == null || res.trim().isEmpty) return;
-    final n = _TextNote(pos, res.trim(), _color, 32);
-    setState(() {
-      _texts.add(n);
-      _undo.add(() => _texts.remove(n));
-    });
+  // 命中检测（图片坐标）：按下点落在哪个已有笔画/箭头附近，用于拖动调位。
+  double get _hitThr {
+    final img = _img!;
+    final scale = _displayed.width / img.width;
+    return 24 / (scale <= 0 ? 1 : scale);
+  }
+
+  _Stroke? _hitStroke(Offset p) {
+    final thr = _hitThr;
+    for (var i = _strokes.length - 1; i >= 0; i--) {
+      for (final q in _strokes[i].points) {
+        if ((p - q).distance <= thr) return _strokes[i];
+      }
+    }
+    return null;
+  }
+
+  _Arrow? _hitArrow(Offset p) {
+    final thr = _hitThr;
+    for (var i = _arrows.length - 1; i >= 0; i--) {
+      final a = _arrows[i];
+      if (_distToSeg(p, a.a, a.b) <= thr) return a;
+    }
+    return null;
+  }
+
+  double _distToSeg(Offset p, Offset a, Offset b) {
+    final ab = b - a;
+    final len2 = ab.distanceSquared;
+    if (len2 == 0) return (p - a).distance;
+    var t = ((p.dx - a.dx) * ab.dx + (p.dy - a.dy) * ab.dy) / len2;
+    t = t.clamp(0.0, 1.0);
+    return (p - Offset(a.dx + ab.dx * t, a.dy + ab.dy * t)).distance;
   }
 
   void _doUndo() {
@@ -307,7 +349,6 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
         _crop = null;
         for (final s in _strokes) { for (var i = 0; i < s.points.length; i++) s.points[i] -= Offset(dx, dy); }
         for (final a in _arrows) { a.a -= Offset(dx, dy); a.b -= Offset(dx, dy); }
-        for (final t in _texts) t.pos -= Offset(dx, dy);
       });
     });
   }
@@ -340,10 +381,6 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
         ..strokeJoin = StrokeJoin.round);
     }
     for (final a in _arrows) _drawArrow(canvas, a);
-    for (final t in _texts) {
-      final tp = TextPainter(text: TextSpan(text: t.text, style: TextStyle(color: t.color, fontSize: t.size, fontWeight: FontWeight.w600)), textDirection: TextDirection.ltr)..layout();
-      tp.paint(canvas, t.pos);
-    }
   }
 
   void _drawArrow(Canvas canvas, _Arrow a) {
@@ -378,10 +415,9 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
                 tool(Icons.crop, _Tool.crop),
                 tool(Icons.brush, _Tool.pen),
                 tool(Icons.arrow_outward, _Tool.arrow),
-                tool(Icons.text_fields, _Tool.text),
               ],
             ),
-            if (_tool == _Tool.pen || _tool == _Tool.arrow || _tool == _Tool.text)
+            if (_tool == _Tool.pen || _tool == _Tool.arrow)
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
@@ -422,14 +458,16 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
 
 class _EditorPainter extends CustomPainter {
   _EditorPainter({required this.img, required this.displayed, required this.strokes,
-    required this.arrows, required this.texts, required this.crop, required this.tool});
+    required this.arrows, required this.crop, required this.tool,
+    this.cur, this.curArrow});
   final ui.Image img;
   final Rect displayed;
   final List<_Stroke> strokes;
   final List<_Arrow> arrows;
-  final List<_TextNote> texts;
   final Rect? crop;
   final _Tool tool;
+  final _Stroke? cur;
+  final _Arrow? curArrow;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -453,9 +491,22 @@ class _EditorPainter extends CustomPainter {
       canvas.drawLine(B, B - Offset(head * math.cos(ang + 0.5), head * math.sin(ang + 0.5)), p);
       canvas.drawLine(B, B - Offset(head * math.cos(ang - 0.5), head * math.sin(ang - 0.5)), p);
     }
-    for (final t in texts) {
-      final tp = TextPainter(text: TextSpan(text: t.text, style: TextStyle(color: t.color, fontSize: t.size * sx, fontWeight: FontWeight.w600)), textDirection: TextDirection.ltr)..layout();
-      tp.paint(canvas, m(t.pos));
+    // 正在画的笔画/箭头实时上屏（未松手也显示）。
+    final c = cur;
+    if (c != null && c.points.length >= 2) {
+      final path = Path()..moveTo(m(c.points.first).dx, m(c.points.first).dy);
+      for (final p in c.points.skip(1)) { final q = m(p); path.lineTo(q.dx, q.dy); }
+      canvas.drawPath(path, Paint()..color = c.color..strokeWidth = c.width * sx..style = PaintingStyle.stroke..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+    }
+    final ca = curArrow;
+    if (ca != null) {
+      final p = Paint()..color = ca.color..strokeWidth = ca.width * sx..strokeCap = StrokeCap.round..style = PaintingStyle.stroke;
+      final A = m(ca.a), B = m(ca.b);
+      canvas.drawLine(A, B, p);
+      final ang = (B - A).direction;
+      final head = ca.width * sx * 4;
+      canvas.drawLine(B, B - Offset(head * math.cos(ang + 0.5), head * math.sin(ang + 0.5)), p);
+      canvas.drawLine(B, B - Offset(head * math.cos(ang - 0.5), head * math.sin(ang - 0.5)), p);
     }
     if (crop != null) {
       final c0 = m(crop!.topLeft), c1 = m(crop!.bottomRight);
