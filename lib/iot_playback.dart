@@ -22,6 +22,9 @@ extension IotPlayback on IotDeviceClient {
       if (_interrupted) { debugPrint('[PLAY] drop interrupted2 segBytes=${seg.length} qLeft=${_sentenceQueue.length}'); continue; }
       if (gen != _playGen) { debugPrint('[PLAY] drop stale-gen2 segBytes=${seg.length} gen=$gen cur=$_playGen'); continue; }
       if (ttsMuted) { debugPrint('[PLAY] drop muted segBytes=${seg.length} qLeft=${_sentenceQueue.length}'); continue; } // 全局静音：丢弃该 TTS 段不播（字幕已在 subtitle 帧独立上屏，不受影响）
+      // 无配对句文本（_sentenceQueue 空）= 旧轮残留/孤儿 PCM（core speak 保证 speak_text 先于 PCM，
+      // 新轮必有配对；旧轮 speak_text 已被 _turnAborted 丢弃只剩 PCM）→ 丢弃不播。
+      if (_sentenceQueue.isEmpty) { debugPrint('[PLAY] drop orphan segBytes=${seg.length}'); continue; }
       try {
         await _playSegment(seg);
       } catch (_) {}
