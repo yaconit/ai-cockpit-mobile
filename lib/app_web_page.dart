@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'conn_diag.dart';
+import 'file_open.dart';
 
 /// 应用界面承载页：WebView 加载 PC 端应用的 UI（http://<host>:<port>/）。
 class AppWebPage extends StatefulWidget {
@@ -39,6 +41,15 @@ class _AppWebPageState extends State<AppWebPage> {
         ),
       )
       ..loadRequest(Uri.parse(widget.url));
+    // 网页 <input type=file> 上传按钮：调起原生文件选择器，选中后回传 file:// URI。
+    final platform = _controller.platform;
+    if (platform is AndroidWebViewController) {
+      platform.setOnShowFileSelector((params) async {
+        final path = await pickNativeFile();
+        if (path == null || path.isEmpty) return const <String>[];
+        return <String>['file://$path'];
+      });
+    }
   }
 
   @override
