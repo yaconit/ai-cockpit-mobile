@@ -125,6 +125,9 @@ class IotDeviceClient {
   // VAD（本地静音收束）：PCM16 RMS 阈值与静音时长
   static const int _vadStartRms = 800;   // 高于此视为开始说话；收束判据也用此阈（rms<800 即算不再发声）
   static const int _silenceMs = 2000;    // 开始说话后连续静音 2s 即自动收束
+  // 起句防噪：要求连续人声累计时长达标才起句（单帧 rms 尖峰的环境噪音不起句/不打断播报）。
+  static const int _vadStartMs = 250;    // 连续过阈累计 ≥250ms 才视为真人起句
+  int _voiceRunMs = 0;                   // 连续过阈累计时长（不过阈即清零）
   bool _inUtterance = false;             // 正在说一句（已发 talk_start）
   int _silenceAccumMs = 0;
   /// 最近一次语音活动（rms 过起句阈）的时间戳 ms：防句中停顿收束后 TTS 误插。
@@ -420,13 +423,16 @@ class IotDeviceClient {
   void _vad(Uint8List chunk) {
     final rms = _rms(chunk);
     final chunkMs = (chunk.length ~/ 2) * 1000 ~/ 16000;
-    if (rms >= _vadStartRms) _lastVoiceActiveMs = DateTime.now().millisecondsSinceEpoch;
+    final voiced = rms >= _vadStartRms;
+    // 连续人声累计：过阈累加，不过阈清零。起句/播报中打断都要求累计达 _vadStartMs，
+    // 滤掉单帧环境噪音尖峰（拍桌/碰麦/瞬时杂音）误判成说话。
+    _voiceRunMs = voiced ? _voiceRunMs + chunkMs : 0;
+    if (_voiceRunMs >= _vadStartMs) _lastVoiceActiveMs = DateTime.now().millisecondsSinceEpoch;
     if (!_inUtterance) {
-      if (rms >= _vadStartRms) {
+      if (_voiceRunMs >= _vadStartMs) {
         // 压缩中不监听语音输入：不起句、不上行（与 PC 同步，core 正在压缩上下文不能接新轮）。
         if (compacting) return;
-        // 用户起句：若正在播报则立即打断（停当前段 + 作废旧段）。录音走 voiceCommunication 源（系统 AEC
-        // 已消除喇叭里 AI 播报声被麦克风回采的残留），起句阈 rms 过阈基本为用户真人声，不会自打断循环。
+        // 用户起句（连续人声达标）：若正在播报则立即打断（停当前段 + 作废旧段）。
         if (_playing || speaking) { debugPrint('[BARGE] vad-start while playing -> stopSpeaking'); unawaited(stopSpeaking()); }
         _send({'t': 'talk_start', 'wake': ''});
         _inUtterance = true;
@@ -439,15 +445,14 @@ class IotDeviceClient {
       return;
     }
     _ws?.sink.add(chunk);
-    // 用户正在说一句期间若网关 TTS 插进来播：用户真人声过阈即打断播报（盖过用户）。
-    // barge-in 起句只在 !_inUtterance 触发，用户持续说时不再起句，故此处补拦。
-    if (rms >= _vadStartRms && (_playing || speaking)) {
+    // 用户正在说一句期间若网关 TTS 插进来播：连续人声达标即打断播报（盖过用户）。
+    if (_voiceRunMs >= _vadStartMs && (_playing || speaking)) {
       debugPrint('[BARGE] user-speaking while playing -> stopSpeaking');
       unawaited(stopSpeaking());
     }
     // 收束判据用起句阈（rms<800 即算不再发声）：落在 600~800 的环境噪声/尾音不会无限续命，
     // 避免 _inUtterance 残留 true 导致 TTS 被 _waitNotSpeaking 拦死。
-    if (rms >= _vadStartRms) {
+    if (voiced) {
       _silenceAccumMs = 0;
     } else {
       _silenceAccumMs += chunkMs;
