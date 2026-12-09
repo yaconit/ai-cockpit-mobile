@@ -14,6 +14,7 @@ extension IotFrames on IotDeviceClient {
 
   // 收到 TTS 帧先攒进当前段；连续 600ms 无新帧即认为该段推完，入队待播。
   void _enqueuePcm(Uint8List pcm) {
+    if (_turnAborted) return; // 旧轮在途 PCM（切回后补推）直接丢弃，不攒不入队。
     _curSeg.add(pcm);
     _segFlushTimer?.cancel();
     _segFlushTimer = Timer(const Duration(milliseconds: 600), _flushSeg);
@@ -22,7 +23,7 @@ extension IotFrames on IotDeviceClient {
   void _flushSeg() {
     if (_curSeg.isEmpty) return;
     // 打断后不入队（覆盖所有 _flushSeg 调用点）：清掉攒的尾句 PCM，防 reply_end 复位后 _playLoop 播出。
-    if (_interrupted) {
+    if (_interrupted || _turnAborted) {
       try { _curSeg.clear(); } catch (_) {}
       return;
     }
@@ -66,6 +67,8 @@ extension IotFrames on IotDeviceClient {
           debugPrint('[RSDUMP] #$i user=${it.isUser} seq=${it.seq} textLen=${it.text.length} sentCnt=${it.sentences.length}');
         }
         _newBubblePending = true;
+        // 新轮 reply_start：解除轮压制（发新消息/切会话置的 _turnAborted），本轮起 speak_text/PCM 正常播。
+        _turnAborted = false;
         // 不在 reply_start 复位 _interrupted：abort 未调（只停播报不停生成），网关本轮会继续推段，
         // 本轮内多次 running→reply_start 会误复位打断致延续播报。打断持续到本轮 reply_end 复位。
         if (agentRunStatus != 'running') {
@@ -107,7 +110,7 @@ extension IotFrames on IotDeviceClient {
       case 'speak_text':
         // 整句语音文本：不进气泡、不显示、不建气泡。仅用于 PCM 切段边界 + 高亮定位（_sentenceQueue）。
         final stext = (v['text'] as String?)?.trim() ?? '';
-        if (stext.isNotEmpty) {
+        if (stext.isNotEmpty && !_turnAborted) {
           // speak 阶段句边界=PCM 段边界：切上一段 PCM（token 流阶段无 PCM，此处才切）。
           _segFlushTimer?.cancel();
           _flushSeg();

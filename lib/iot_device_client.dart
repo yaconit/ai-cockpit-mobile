@@ -149,6 +149,9 @@ class IotDeviceClient {
   /// 用户主动打断播报：置位后 _playLoop 丢弃已入队未播的段、_playSegment 不再起播，
   /// 直到下一轮 reply_start 复位（新一轮开始）。
   bool _interrupted = false;
+  /// 轮压制：发新消息/切会话置 true，丢弃旧轮所有在途 speak_text+PCM（reply_end 不复位它，
+  /// 专治「切走时旧轮未播完、切回后 core 补推旧轮 PCM 致窜台」）。仅新轮 reply_start 解除。
+  bool _turnAborted = false;
   Timer? _reconnectTimer;
   bool _disposed = false;
   /// 设备正在说话（TTS 播放中）：供 UI 区分“正在说话”与“聆听中”。
@@ -567,8 +570,23 @@ class IotDeviceClient {
   /// 发新消息/起新一轮上行：彻底作废上一轮所有残留语音段（含停止后、发新消息前才到达的旧轮段），
   /// 再解除打断态恢复接收本轮播报。仅 _interrupted=false 不够：stopSpeaking 的 _playGen++ 只作废
   /// 当时已入队的段，网关后续推来的旧轮段用当前 gen，发新消息不复位 gen 就会被接着播。
+  /// 切会话边界：压制旧会话在途播报（切走时未播、切回后 core 补推致窜台）。
+  /// 仅新会话轮 reply_start 解除。与 stopSpeaking 区别：stopSpeaking 用 _interrupted（reply_end 会复位），
+  /// 本压制用 _turnAborted（reply_end 不复位，跨切走/切回仍生效）。
+  void suppressTurn() {
+    _turnAborted = true;
+    _interrupted = true;
+    _playGen++;
+    _sentenceQueue.clear();
+    _segFlushTimer?.cancel();
+    if (_curSeg.isNotEmpty) {
+      try { _curSeg.clear(); } catch (_) {}
+    }
+  }
+
   void _resetForNewTurn() {
     _playGen++;
+    _turnAborted = true; // 发新消息=新轮边界：压制旧轮一切在途 speak_text/PCM，直到新轮 reply_start 解除。
     _sentenceQueue.clear();
     _segFlushTimer?.cancel();
     if (_curSeg.isNotEmpty) {

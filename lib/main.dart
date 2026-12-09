@@ -457,8 +457,10 @@ class DevicePageState extends State<DevicePage>
     _client?.setMuted(_globalMuted);
     final api = _api ?? _mkApi();
     if (!api.configured) return;
-    // 切前先停旧员工本地播放（防旧轮残留 PCM 继续播污染新员工会话）。不 abort：移动端不中断推理。
+    // 切前先停旧员工本地播放 + 压制旧会话在途播报（切走时未播、切回后 core 补推致窜台）。
+    // 不 abort：移动端不中断推理。suppressTurn 用 _turnAborted（reply_end 不复位）跨切走/切回仍生效。
     _client?.stopSpeaking();
+    _client?.suppressTurn();
     // 切会话=新边界：复位思考态。core 的 think on=1/on=0 按设备推，复用同一 client 切员工时
     // 上一员工残留的 thinking=true 会带过来，致新员工顶部误显「思考中」。
     _client?.thinking = false;
