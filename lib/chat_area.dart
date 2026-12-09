@@ -87,6 +87,12 @@ class _ChatAreaState extends State<ChatArea> {
           });
         });
       }
+    } else if (sigChanged && last?.isUser == true) {
+      // 用户主动发消息（最后一条是 user 气泡）：强制置底看自己刚发的，无视之前上滑/stick/speaking。
+      _stickToBottom = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      });
     } else if (hlIndex >= 0) {
       // 播报中：仅当高亮切到另一个气泡（hlChanged）才居中一次。
       // 字幕 token 增长不重新居中（否则每 token 跑一次居中动画→屏幕持续颤）。
