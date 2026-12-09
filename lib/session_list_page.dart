@@ -61,7 +61,9 @@ class SessionListPageState extends State<SessionListPage> {
   }
 
   Future<void> _doLoad() async {
+    final t0 = DateTime.now().millisecondsSinceEpoch;
     final api = await resolveListApi(widget.host);
+    debugPrint('[LIST] resolveListApi +${DateTime.now().millisecondsSinceEpoch - t0}ms configured=${api?.configured}');
     if (api == null || !api.configured) {
       if (mounted) setState(() { _loading = false; _err = '尚未配网，请先绑定设备'; });
       return;
@@ -69,22 +71,27 @@ class SessionListPageState extends State<SessionListPage> {
     _host = api.host;
     _port = api.port;
     try {
-      final results = await Future.wait([api.listAgents(), api.listRecentSessions(limit: 50), api.listGroups()]);
-      final agents = results[0] as List<AgentInfo>;
-      final groups = results[2] as List<GroupInfo>;
+      final t1 = DateTime.now().millisecondsSinceEpoch;
+      final agents = await api.listAgents();
+      final tA = DateTime.now().millisecondsSinceEpoch;
+      final sessions = await api.listRecentSessions(limit: 50);
+      final tS = DateTime.now().millisecondsSinceEpoch;
+      final groups = await api.listGroups();
+      final tG = DateTime.now().millisecondsSinceEpoch;
+      debugPrint('[LIST] agents=${tA - t1}ms sessions=${tS - tA}ms groups=${tG - tS}ms total +${tG - t0}ms');
       _groupById = {for (final g in groups) g.id: g};
       // 按载体去重：agent 按 agentId、group 按 groupId，只留最近一条（已 updated_at 倒序，留首个）。
       final seen = <String>{};
-      final sessions = <RecentSession>[];
-      for (final s in results[1] as List<RecentSession>) {
+      final sessList = <RecentSession>[];
+      for (final s in sessions) {
         // 去重：agent 按 agentId、group 按 groupId、task/cron 按 sessionId（它们与员工主会话共享 agentId，不能按 agentId 折叠）。
         final k = _skey(s);
         final valid = s.isGroup ? s.groupId != 0 : (s.isManaged ? s.sessionId.isNotEmpty : s.agentId.isNotEmpty);
-        if (valid && seen.add(k)) sessions.add(s);
+        if (valid && seen.add(k)) sessList.add(s);
       }
-      if (mounted) setState(() { _agents = agents; _sessions = sessions; _loading = false; _err = ''; });
+      if (mounted) setState(() { _agents = agents; _sessions = sessList; _loading = false; _err = ''; });
       // 首次见到的会话（无基线）只存当前 updatedAt 作基线，不标未读（防历史会话全变红点）。
-      final firstSeen = sessions.where((s) => !_readAt.containsKey(_skey(s))).toList();
+      final firstSeen = sessList.where((s) => !_readAt.containsKey(_skey(s))).toList();
       if (firstSeen.isNotEmpty) {
         final sp = await SharedPreferences.getInstance();
         final m = Map<String, int>.from(_readAt);

@@ -213,6 +213,7 @@ class RecentSession {
     required this.agentId,
     this.groupId = 0,
     this.sessionId = '',
+    this.sessionKey = '',
     this.title = '',
     this.updatedAt = 0,
     this.sessionType = 'agent',
@@ -222,6 +223,7 @@ class RecentSession {
   final String agentId;
   final int groupId;
   final String sessionId;
+  final String sessionKey; // 会话 key（agent:main / heartbeat:xxx:main / task:xxx）：订阅用
   final String title;
   final int updatedAt;
   final String sessionType; // agent | group | task | cron
@@ -238,6 +240,7 @@ class RecentSession {
       agentId: (v['agentId'] ?? '').toString(),
       groupId: (v['groupId'] as num?)?.toInt() ?? 0,
       sessionId: (v['sessionId'] ?? '').toString(),
+      sessionKey: (v['sessionKey'] ?? '').toString(),
       title: (v['title'] ?? '').toString(),
       updatedAt: (v['updatedAt'] as num?)?.toInt() ?? 0,
       sessionType: (v['sessionType'] ?? 'agent').toString(),

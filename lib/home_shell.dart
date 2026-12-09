@@ -46,11 +46,11 @@ class _HomeShellState extends State<HomeShell> {
     };
   }
 
-  void _openEmployee(AgentInfo a, {String badge = ''}) {
+  void _openEmployee(AgentInfo a, {String badge = '', String sessionKey = '', String sessionId = ''}) {
     final st = _chatKey.currentState;
     if (st != null) {
       st.setSessionBadge(badge);
-      st.bindFromList(a);
+      st.bindFromList(a, sessionKey: sessionKey, sessionId: sessionId);
       st.setChatActive(true);
     }
     // 记住来源标签（会话页点员工=0，员工页点员工=1），退出聊天页时回到它。
@@ -67,12 +67,13 @@ class _HomeShellState extends State<HomeShell> {
 
   // 群聊天页：复用常驻连接（host 提供 DevicePageState）。群聊不语音播报；打开群聊时
   // 单聊页被盖住（不可见），client 应视为未激活（不推不播）。
-  // 定时/任务/心跳会话：等同打开该员工的普通聊天页（绑该员工、看 main 会话、能发消息），头部加类型徽标。
+  // 定时/任务/心跳会话：等同打开该员工的聊天页，但订阅的是该会话本身（sessionKey/sessionId）：
+  // 看的就是该会话历史、发消息也落该会话（与主会话内容互不串）。头部加类型徽标。
   void _openSession(RecentSession s) {
     final st = _chatKey.currentState;
     final a = st?.findAgentById(s.agentId) ?? AgentInfo(id: s.agentId, name: '', avatar: '');
     final badge = s.isCron ? '定时' : (s.isHeartbeat ? '心跳' : '任务');
-    _openEmployee(a, badge: badge);
+    _openEmployee(a, badge: badge, sessionKey: s.sessionKey, sessionId: s.sessionId);
   }
 
   void _openGroup(GroupInfo g) {

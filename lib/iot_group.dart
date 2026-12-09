@@ -3,6 +3,14 @@ part of 'iot_device_client.dart';
 // 群聊：订阅群（group_subscribe）、发群文本（group_text）、收群消息（group_msg 帧去重累积）。
 // 群历史由群聊页调 AgentApi.groupHistory 直接填进 groupItems，本 client 只管 ws 订阅/发/收实时帧。
 extension IotGroup on IotDeviceClient {
+  // 订阅某单聊会话：上报该会话 key（session_subscribe），core 据此定位发消息落点与实时流转推。
+  // 打开普通/心跳/任务会话时都调。key 空=退回默认（agent:main）。
+  void subscribeSession(String sessionKey) {
+    if (_subscribedSessionKey == sessionKey) return;
+    _subscribedSessionKey = sessionKey;
+    _send({'t': 'session_subscribe', 'sessionKey': sessionKey});
+  }
+
   // 订阅某群：退订旧的再订新的，清空群流。打开/切换群时调。
   void subscribeGroup(int groupId) {
     if (_subscribedGroupId == groupId) return;
