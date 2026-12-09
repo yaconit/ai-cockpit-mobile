@@ -47,6 +47,23 @@ class AppListPageState extends State<AppListPage> {
     }
   }
 
+  Future<void> _toggleRun(AppInfo a) async {
+    final api = await _mkApi();
+    if (api == null) return;
+    try {
+      if (a.isRunning) {
+        await api.stopApp(a.id);
+        if (mounted) showTopToast(context, '已停止「${a.name}」');
+      } else {
+        await api.startApp(a.id);
+        if (mounted) showTopToast(context, '已启动「${a.name}」');
+      }
+      await _load(); // 重拉列表刷新运行态
+    } catch (e) {
+      if (mounted) showTopToast(context, '操作失败：$e');
+    }
+  }
+
   Future<void> _open(AppInfo a) async {
     final api = await _mkApi();
     if (api == null) return;
@@ -84,7 +101,7 @@ class AppListPageState extends State<AppListPage> {
 
   Widget _runBadge(AppInfo a) {
     final color = a.isRunning ? kSeed : Colors.grey.shade400;
-    final label = a.isRunning ? '运行中' : (a.status == 'ready' ? '就绪' : '草稿');
+    final label = a.isRunning ? '运行中' : '已停止';
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -124,14 +141,30 @@ class AppListPageState extends State<AppListPage> {
                           final a = _apps[i];
                           return Container(
                             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: pal.divider))),
-                            child: ListTile(
-                              dense: true,
-                              visualDensity: const VisualDensity(vertical: -1),
-                              leading: _avatar(a),
-                              title: Text(a.name, style: TextStyle(color: pal.text)),
-                              subtitle: Text(a.description, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
-                              trailing: _runBadge(a),
-                              onTap: () => _open(a),
+                            child: Dismissible(
+                              key: ValueKey('app_${a.id}'),
+                              direction: DismissDirection.endToStart,
+                              background: const ColoredBox(color: Colors.transparent),
+                              secondaryBackground: Container(
+                                color: a.isRunning ? Colors.red.shade400 : kSeed.withValues(alpha: 0.75),
+                                alignment: Alignment.centerRight,
+                                padding: const EdgeInsets.only(right: 16),
+                                child: Text(a.isRunning ? '停止' : '启动',
+                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                              ),
+                              confirmDismiss: (_) async {
+                                await _toggleRun(a);
+                                return false; // 不删除，仅触发启停
+                              },
+                              child: ListTile(
+                                dense: true,
+                                visualDensity: const VisualDensity(vertical: -1),
+                                leading: _avatar(a),
+                                title: Text(a.name, style: TextStyle(color: pal.text)),
+                                subtitle: Text(a.description, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
+                                trailing: _runBadge(a),
+                                onTap: () => _open(a),
+                              ),
                             ),
                           );
                         },

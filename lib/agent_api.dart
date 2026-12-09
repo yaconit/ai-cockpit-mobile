@@ -214,6 +214,16 @@ class AgentApi {
     if (list is! List) return const [];
     return list.whereType<Map<String, dynamic>>().map(AppInfo.fromJson).toList();
   }
+
+  /// 启动应用：POST /device/apps/{id}/start?id=&token=
+  Future<void> startApp(String id) async {
+    await _call('POST', '/device/apps/$id/start');
+  }
+
+  /// 停止应用：POST /device/apps/{id}/stop?id=&token=
+  Future<void> stopApp(String id) async {
+    await _call('POST', '/device/apps/$id/stop');
+  }
 }
 
 /// 最近会话（当前激活项目下聊过的 agent/group 会话）：agentId / groupId / sessionId / title / updatedAt / sessionType。
