@@ -128,6 +128,10 @@ class IotDeviceClient {
   // 起句防噪：要求连续人声累计时长达标才起句（单帧 rms 尖峰的环境噪音不起句/不打断播报）。
   static const int _vadStartMs = 250;    // 连续过阈累计 ≥250ms 才视为真人起句
   int _voiceRunMs = 0;                   // 连续过阈累计时长（不过阈即清零）
+  // 起句预缓冲（pre-roll）：起句前攒最近音频，起句时连同预缓冲一起上行，保住开头一两个字。
+  final List<Uint8List> _preRoll = [];
+  int _preRollMs = 0;
+  static const int _preRollMaxMs = 800;
   bool _inUtterance = false;             // 正在说一句（已发 talk_start）
   int _silenceAccumMs = 0;
   /// 最近一次语音活动（rms 过起句阈）的时间戳 ms：防句中停顿收束后 TTS 误插。
@@ -432,6 +436,13 @@ class IotDeviceClient {
     _voiceRunMs = voiced ? _voiceRunMs + chunkMs : 0;
     if (_voiceRunMs >= _vadStartMs) _lastVoiceActiveMs = DateTime.now().millisecondsSinceEpoch;
     if (!_inUtterance) {
+      // 起句前：把音频攒进预缓冲（保留最近 _preRollMaxMs），起句时连同预缓冲上行，
+      // 保住起句判定延迟（_vadStartMs）期间的开头一两个字。
+      _preRoll.add(chunk);
+      _preRollMs += chunkMs;
+      while (_preRollMs > _preRollMaxMs && _preRoll.isNotEmpty) {
+        _preRollMs -= (_preRoll.removeAt(0).length ~/ 2) * 1000 ~/ 16000;
+      }
       if (_voiceRunMs >= _vadStartMs) {
         // 压缩中不监听语音输入：不起句、不上行（与 PC 同步，core 正在压缩上下文不能接新轮）。
         if (compacting) return;
@@ -443,6 +454,10 @@ class IotDeviceClient {
         _resetForNewTurn();
         _silenceAccumMs = 0;
         _notify();
+        // 先上行预缓冲（含起句前开头语音），再上行当前 chunk。
+        for (final c in _preRoll) { _ws?.sink.add(c); }
+        _preRoll.clear();
+        _preRollMs = 0;
         _ws?.sink.add(chunk);
       }
       return;
