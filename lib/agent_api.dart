@@ -205,6 +205,15 @@ class AgentApi {
   Future<void> switchProject(int projectId) async {
     await _call('POST', '/device/project/switch', body: {'projectId': projectId});
   }
+
+  /// 应用列表（PC 端接入的应用）：GET /device/apps?id=&token=
+  /// 返回 {ok, apps:[{id,name,group,emoji,description,version,status,hasUi,running,port,configPort}]}。
+  Future<List<AppInfo>> listApps() async {
+    final v = await _call('GET', '/device/apps');
+    final list = v['apps'];
+    if (list is! List) return const [];
+    return list.whereType<Map<String, dynamic>>().map(AppInfo.fromJson).toList();
+  }
 }
 
 /// 最近会话（当前激活项目下聊过的 agent/group 会话）：agentId / groupId / sessionId / title / updatedAt / sessionType。
@@ -303,6 +312,55 @@ class ProjectInfo {
       progress: (v['progress'] ?? '').toString(),
       presence: (v['presence'] ?? '').toString(),
       createdAt: (v['createdAt'] ?? '').toString(),
+    );
+  }
+}
+
+/// 应用（PC 端接入的应用）：id / 名称 / 分组 / emoji / 描述 / 版本 / 状态 / 是否有 UI / 运行态 / 端口。
+class AppInfo {
+  const AppInfo({
+    required this.id,
+    required this.name,
+    this.group = '',
+    this.emoji = '',
+    this.description = '',
+    this.version = '',
+    this.status = '',
+    this.hasUi = false,
+    this.running = 'stopped',
+    this.port = 0,
+    this.configPort = 0,
+  });
+
+  final String id;
+  final String name;
+  final String group;
+  final String emoji;
+  final String description;
+  final String version;
+  final String status; // draft | ready
+  final bool hasUi;
+  final String running; // stopped | running | starting | crashed
+  final int port; // 实际运行端口（running 时非 0）
+  final int configPort; // manifest 配置端口（未运行时回落）
+
+  bool get isRunning => running == 'running';
+  // 打开应用 UI 用端口：运行中用实际端口，否则用配置端口。
+  int get effectivePort => port != 0 ? port : configPort;
+
+  static AppInfo fromJson(Map<String, dynamic> v) {
+    return AppInfo(
+      id: (v['id'] ?? '').toString(),
+      name: (v['name'] ?? '').toString(),
+      group: (v['group'] ?? '').toString(),
+      emoji: (v['emoji'] ?? '').toString(),
+      description: (v['description'] ?? '').toString(),
+      version: (v['version'] ?? '').toString(),
+      status: (v['status'] ?? '').toString(),
+      hasUi: v['hasUi'] == true,
+      running: (v['running'] ?? 'stopped').toString(),
+      port: (v['port'] as num?)?.toInt() ?? 0,
+      configPort: (v['configPort'] as num?)?.toInt() ?? 0,
     );
   }
 }

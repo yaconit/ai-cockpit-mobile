@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'agent_api.dart';
 import 'agent_list_page.dart';
+import 'app_list_page.dart';
 import 'conn_diag.dart';
 import 'group_chat_page.dart';
 import 'list_api.dart';
@@ -28,6 +29,7 @@ class _HomeShellState extends State<HomeShell> {
   final GlobalKey<SessionListPageState> _sessionKey = GlobalKey<SessionListPageState>();
   final GlobalKey<AgentListPageState> _agentKey = GlobalKey<AgentListPageState>();
   final GlobalKey<ProjectListPageState> _projectKey = GlobalKey<ProjectListPageState>();
+  final GlobalKey<AppListPageState> _appKey = GlobalKey<AppListPageState>();
   bool _chatVisible = false;
   // 进入聊天页前所在的底部标签（0=会话 / 1=员工）：退出聊天页时回到该标签。
   int _chatReturnIndex = 1;
@@ -137,6 +139,10 @@ class _HomeShellState extends State<HomeShell> {
               _agentKey.currentState?.refresh();
             },
           ),
+          AppListPage(
+            key: _appKey,
+            host: () => _chatKey.currentState,
+          ),
           SettingsPage(chat: () => _chatKey.currentState),
         ],
       ),
@@ -156,6 +162,7 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(icon: Icon(Icons.chat_bubble_outlined), selectedIcon: Icon(Icons.chat_bubble), label: '会话'),
           NavigationDestination(icon: Icon(Icons.people_outlined), selectedIcon: Icon(Icons.people), label: '员工'),
           NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: '项目'),
+          NavigationDestination(icon: Icon(Icons.apps_outlined), selectedIcon: Icon(Icons.apps), label: '应用'),
           NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: '设置'),
         ],
       ),
