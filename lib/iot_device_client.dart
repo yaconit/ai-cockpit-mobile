@@ -297,7 +297,13 @@ class IotDeviceClient {
     }
     _recSub = stream.listen((chunk) {
       if (!recording || !sessionActive) return;
-      if (_playing) return; // TTS 播放中：丢弃麦克风数据，防回声自录
+      if (_playing) {
+        // TTS 播报中：仍跑 VAD 检测用户起句（真人声 rms 过阈→_vad 内 stopSpeaking 打断播报），
+        // 但不把 chunk 上行（防喇叭里 AI 播报声被麦克风回采进 ASR）。起句后 _playing 转 false，
+        // 后续 chunk 走正常路径上行。
+        _vad(chunk);
+        return;
+      }
       if (_manualCapture) {
         // 单次说话（长按）：按住期间直接上行，不走 VAD 自动收束，松手才发 talk_end。
         if (_inUtterance) _ws?.sink.add(chunk);
