@@ -48,19 +48,4 @@ extension MainStatus on DevicePageState {
     }
     return (_stateText(), _stateColor());
   }
-
-  // 轻量刷新顶部运行态：只拉 currentAgent 更新 _agent.status 并回灌 agentRunStatus，不重拉历史。
-  // 与列表页同源同频（5s），保证两处状态一致（列表更准=服务端权威 status）。
-  Future<void> _refreshStatus() async {
-    if (_state != ConnState.online || _agentLoading) return;
-    final api = _api ?? _mkApi();
-    if (!api.configured) return;
-    try {
-      final a = await api.currentAgent();
-      if (a == null || !mounted) return;
-      final st = a.status.trim().toLowerCase();
-      if (st == 'running' || st == 'idle') _client?.agentRunStatus = a.status;
-      if (_agent?.status != a.status) setState(() => _agent = a);
-    } catch (_) {}
-  }
 }
