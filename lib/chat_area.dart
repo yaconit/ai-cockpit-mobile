@@ -63,6 +63,8 @@ class _ChatAreaState extends State<ChatArea> {
     }
     final last = items.isNotEmpty ? items.last : null;
     final sig = '${items.length}|${last?.text.length ?? 0}';
+    final sigChanged = sig != _lastSig;
+    _lastSig = sig;
     // 当前播报高亮气泡索引（从尾往前找第一个 highlight!=-1）。
     int hlIndex = -1;
     for (var i = items.length - 1; i >= 0; i--) {
@@ -70,47 +72,41 @@ class _ChatAreaState extends State<ChatArea> {
     }
     final hlChanged = hlIndex != _lastHlIndex;
     _lastHlIndex = hlIndex;
-    if (sig != _lastSig || hlChanged) {
-      _lastSig = sig;
-      if (_stickToBottom) {
-        if (!_didInitScroll) {
-          // 首次加载历史：jumpTo 直接到底（无动画，比 animateTo 可靠）；图片/异步布局使
-          // maxScrollExtent 不准时再补一次 postFrame jumpTo。
-          _didInitScroll = true;
+    if (!_didInitScroll) {
+      // 首次加载历史：jumpTo 直接到底（无动画，比 animateTo 可靠）；图片/异步布局使
+      // maxScrollExtent 不准时再补一次 postFrame jumpTo。
+      if (sigChanged) {
+        _didInitScroll = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
-            });
           });
-        } else if (hlIndex >= 0) {
-          // 播报中：把当前高亮气泡居中（不被后续新内容顶出屏幕）。字幕增长/高亮切下一气泡都重新居中。
-          final ctx = _hlKey.currentContext;
-          if (ctx != null) {
-            Scrollable.ensureVisible(ctx, alignment: 0.5, duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
-          } else {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (_stickToBottom) {
-                final c = _hlKey.currentContext;
-                if (c != null) Scrollable.ensureVisible(c, alignment: 0.5, duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
-              }
-            });
-          }
-        } else {
-          // 非播报增量（尤其含图片/媒体气泡）：图片异步布局使 maxScrollExtent 偏小，
-          // 单次 animateTo 会停在图片上方。双 postFrame：第一次 animateTo，第二次再 jumpTo
-          // 覆盖图片布局后 maxScrollExtent 变大。二次回调再判 _stickToBottom，防用户期间上滑被强拉回底。
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (_stickToBottom && _scroll.hasClients) {
-              _scroll.animateTo(_scroll.position.maxScrollExtent,
-                  duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
-            }
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (_stickToBottom && _scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
-            });
-          });
-        }
+        });
       }
+    } else if (hlIndex >= 0) {
+      // 播报中：仅当高亮切到另一个气泡（hlChanged）才居中一次。
+      // 字幕 token 增长不重新居中（否则每 token 跑一次居中动画→屏幕持续颤）。
+      if (hlChanged) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!_stickToBottom) return;
+          final c = _hlKey.currentContext;
+          if (c != null) Scrollable.ensureVisible(c, alignment: 0.5, duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
+        });
+      }
+    } else if (sigChanged) {
+      // 非播报增量（尤其含图片/媒体气泡）：图片异步布局使 maxScrollExtent 偏小，
+      // 单次 animateTo 会停在图片上方。双 postFrame：第一次 animateTo，第二次再 jumpTo
+      // 覆盖图片布局后 maxScrollExtent 变大。二次回调再判 _stickToBottom，防用户期间上滑被强拉回底。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_stickToBottom && _scroll.hasClients) {
+          _scroll.animateTo(_scroll.position.maxScrollExtent,
+              duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_stickToBottom && _scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        });
+      });
     }
     return Stack(
       children: [
