@@ -245,21 +245,27 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
         final d0 = p - _selStart;
         mapped = [for (final q in pts0) q + d0];
       } else {
-        // 角缩放：把包围盒从 box0 按拖角位移得新盒，再把原始点线性映射过去。
+        // 等比缩放：以对角为锚点，拖角点相对锚点的投影比作统一 scale。
         final ob = _selBoxOrig!;
-        final img = _img!;
-        double l = ob.left, t = ob.top, r = ob.right, b = ob.bottom;
-        if (_selMode.contains('w')) l = p.dx;
-        if (_selMode.contains('e')) r = p.dx;
-        if (_selMode.contains('n')) t = p.dy;
-        if (_selMode.contains('s')) b = p.dy;
-        l = l.clamp(0.0, img.width.toDouble()); t = t.clamp(0.0, img.height.toDouble());
-        r = r.clamp(0.0, img.width.toDouble()); b = b.clamp(0.0, img.height.toDouble());
-        final nb = Rect.fromLTRB(math.min(l, r), math.min(t, b), math.max(l, r), math.max(t, b));
-        final sx = box0.width <= 0 ? 1.0 : nb.width / box0.width;
-        final sy = box0.height <= 0 ? 1.0 : nb.height / box0.height;
+        final anchor = switch (_selMode) {
+          'nw' => Offset(ob.right, ob.bottom),
+          'ne' => Offset(ob.left, ob.bottom),
+          'sw' => Offset(ob.right, ob.top),
+          _ /* se */ => Offset(ob.left, ob.top),
+        };
+        final corner0 = switch (_selMode) {
+          'nw' => Offset(ob.left, ob.top),
+          'ne' => Offset(ob.right, ob.top),
+          'sw' => Offset(ob.left, ob.bottom),
+          _ /* se */ => Offset(ob.right, ob.bottom),
+        };
+        final v0 = corner0 - anchor;
+        final v1 = p - anchor;
+        final len2 = v0.dx * v0.dx + v0.dy * v0.dy;
+        double scale = len2 <= 0 ? 1.0 : (v1.dx * v0.dx + v1.dy * v0.dy) / len2;
+        if (scale < 0.05) scale = 0.05;
         mapped = [for (final q in pts0)
-          Offset(nb.left + (q.dx - box0.left) * sx, nb.top + (q.dy - box0.top) * sy)];
+          Offset(anchor.dx + (q.dx - anchor.dx) * scale, anchor.dy + (q.dy - anchor.dy) * scale)];
       }
       final s = _selStroke;
       if (s != null) {
@@ -267,6 +273,8 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
       } else {
         _selArrow!.a = mapped[0]; _selArrow!.b = mapped[1];
       }
+      // 回写选中包围盒：框随内容同步移动/缩放。
+      _selBox0 = _boxOf(mapped);
       setState(() {});
       return;
     }
