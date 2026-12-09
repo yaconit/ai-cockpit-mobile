@@ -40,6 +40,9 @@ class _ChatAreaState extends State<ChatArea> {
   String _lastSig = '';
   bool _stickToBottom = true;
   bool _didInitScroll = false;
+  // 播报高亮气泡居中：给当前高亮气泡挂 key，高亮变化时 ensureVisible 居中。
+  final GlobalKey _hlKey = GlobalKey();
+  int _lastHlIndex = -1;
 
   @override
   void dispose() {
@@ -60,7 +63,14 @@ class _ChatAreaState extends State<ChatArea> {
     }
     final last = items.isNotEmpty ? items.last : null;
     final sig = '${items.length}|${last?.text.length ?? 0}';
-    if (sig != _lastSig) {
+    // 当前播报高亮气泡索引（从尾往前找第一个 highlight!=-1）。
+    int hlIndex = -1;
+    for (var i = items.length - 1; i >= 0; i--) {
+      if (items[i].highlight != -1) { hlIndex = i; break; }
+    }
+    final hlChanged = hlIndex != _lastHlIndex;
+    _lastHlIndex = hlIndex;
+    if (sig != _lastSig || hlChanged) {
       _lastSig = sig;
       if (_stickToBottom) {
         if (!_didInitScroll) {
@@ -73,8 +83,21 @@ class _ChatAreaState extends State<ChatArea> {
               if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
             });
           });
+        } else if (hlIndex >= 0) {
+          // 播报中：把当前高亮气泡居中（不被后续新内容顶出屏幕）。字幕增长/高亮切下一气泡都重新居中。
+          final ctx = _hlKey.currentContext;
+          if (ctx != null) {
+            Scrollable.ensureVisible(ctx, alignment: 0.5, duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
+          } else {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (_stickToBottom) {
+                final c = _hlKey.currentContext;
+                if (c != null) Scrollable.ensureVisible(c, alignment: 0.5, duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
+              }
+            });
+          }
         } else {
-          // 增量更新（尤其含图片/媒体气泡）：图片异步布局使 maxScrollExtent 偏小，
+          // 非播报增量（尤其含图片/媒体气泡）：图片异步布局使 maxScrollExtent 偏小，
           // 单次 animateTo 会停在图片上方。双 postFrame：第一次 animateTo，第二次再 jumpTo
           // 覆盖图片布局后 maxScrollExtent 变大。二次回调再判 _stickToBottom，防用户期间上滑被强拉回底。
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -105,6 +128,7 @@ class _ChatAreaState extends State<ChatArea> {
             itemCount: items.length,
             separatorBuilder: (_, __) => const SizedBox(height: 10),
             itemBuilder: (_, i) => ChatBubble(
+              key: items[i].highlight != -1 ? _hlKey : null,
               item: items[i],
               seed: widget.seed,
               onTapVideo: widget.onTapVideo,
