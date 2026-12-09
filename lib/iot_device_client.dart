@@ -132,6 +132,11 @@ class IotDeviceClient {
   final List<Uint8List> _preRoll = [];
   int _preRollMs = 0;
   static const int _preRollMaxMs = 800;
+  // 上行能量门控（滞回+拖尾）：起句后只把人声范围内的 chunk 上行给 ASR，低于门的背景杂音不上行。
+  static const int _uplinkRms = 600;      // 上行门（低于起句阈 800，保人声轻音/尾音）
+  static const int _uplinkHangoverMs = 450; // 低于门后仍上行 450ms（覆盖词间自然停顿），超过即停上行
+  bool _uplinkActive = false;
+  int _uplinkSilentMs = 0;
   bool _inUtterance = false;             // 正在说一句（已发 talk_start）
   int _silenceAccumMs = 0;
   /// 最近一次语音活动（rms 过起句阈）的时间戳 ms：防句中停顿收束后 TTS 误插。
@@ -459,10 +464,25 @@ class IotDeviceClient {
         _preRoll.clear();
         _preRollMs = 0;
         _ws?.sink.add(chunk);
+        _uplinkActive = true;
+        _uplinkSilentMs = 0;
       }
       return;
     }
-    _ws?.sink.add(chunk);
+    // 起句后上行能量门控（滞回+拖尾）：只把人声范围内的 chunk 上行给 ASR，低于门的背景杂音不上行。
+    // rms>=_uplinkRms 上行并清静音累计；低于门累计超 _uplinkHangoverMs（覆盖词间自然停顿）即停上行。
+    if (rms >= _uplinkRms) {
+      _uplinkActive = true;
+      _uplinkSilentMs = 0;
+      _ws?.sink.add(chunk);
+    } else {
+      _uplinkSilentMs += chunkMs;
+      if (_uplinkActive && _uplinkSilentMs <= _uplinkHangoverMs) {
+        _ws?.sink.add(chunk); // 拖尾窗内仍上行（保词间停顿与尾音）
+      } else {
+        _uplinkActive = false; // 超拖尾：杂音不进 ASR
+      }
+    }
     // 用户正在说一句期间若网关 TTS 插进来播：连续人声达标即打断播报（盖过用户）。
     if (_voiceRunMs >= _vadStartMs && (_playing || speaking)) {
       debugPrint('[BARGE] user-speaking while playing -> stopSpeaking');
@@ -483,6 +503,8 @@ class IotDeviceClient {
     if (!_inUtterance) return;
     _inUtterance = false;
     _silenceAccumMs = 0;
+    _uplinkActive = false;
+    _uplinkSilentMs = 0;
     _send({'t': 'talk_end'});
     _notify();
   }
