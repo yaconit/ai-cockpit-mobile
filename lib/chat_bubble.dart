@@ -288,8 +288,9 @@ class ChatBubble extends StatelessWidget {
       // 逐句播报：整段一次性 markdown 渲染（与 history 路径一致）。
       // 不再 splitMarkdownBlocks 切块：高亮已取消，切块是为逐句高亮服务；流式中途 token 会把
       // 表格/列表/代码块切成半截块逐块渲染 → 实时流渲染错乱。整段渲染与退出重进结果统一。
-      // 渲染源：clean(item.text) 为空但 sentences 已到时（speak_text 先于 subtitle），用 sentences 拼接兜底，避免空气泡。
-      final src = clean.isEmpty ? item.sentences.join('\n') : clean;
+      // 渲染源：只用 subtitle 累积的 item.text。speak_text 整句语音文本只进 sentences 供高亮配对，
+      // 不进气泡正文（音频走 PCM、字幕走 subtitle token 流，整句文本不该重复显示）。
+      final src = clean;
       textWidget = _markdown(context, src, false, baseColor, selectable: !_hasTable(src));
     } else if (_hasMarkdown(clean)) {
       textWidget = _markdown(context, clean, false, baseColor, selectable: !_hasTable(clean));
