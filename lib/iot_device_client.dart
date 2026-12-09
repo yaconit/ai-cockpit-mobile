@@ -575,6 +575,13 @@ class IotDeviceClient {
       try { _curSeg.clear(); } catch (_) {}
     }
     _pendingSegs = 0;
+    // 发新消息=新轮边界：立即停正在播的旧轮当前段（_playGen++ 只作废未播段，不停在播的）。
+    // 只有本轮新产生的才播报，旧轮残留一律不再播。
+    if (_playing || speaking) {
+      _playing = false;
+      speaking = false;
+      try { unawaited(_player.stopPlayer()); } catch (_) {}
+    }
     _interrupted = false;
   }
 
