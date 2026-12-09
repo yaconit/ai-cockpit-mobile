@@ -46,12 +46,14 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
   _Tool _tool = _Tool.pan;
   final List<_Stroke> _strokes = [];
   final List<_Arrow> _arrows = [];
-  // 拖动调位：pen/arrow 工具下按下命中已有笔画/箭头则整体平移。
-  _Stroke? _moveStroke;
-  _Arrow? _moveArrow;
-  Offset _moveStart = Offset.zero;
-  List<Offset>? _moveStrokeOrig;
-  Offset? _moveArrowA0, _moveArrowB0;
+  // 选中对象（pen/arrow 工具下点击已画笔画/箭头）：高亮 + 右上角删除 + 拖框内移动 + 拖角缩放。
+  _Stroke? _selStroke;
+  _Arrow? _selArrow;
+  List<Offset>? _selPts0; // 选中时原始点（笔画=points 副本，箭头=[a,b] 副本）
+  Rect? _selBox0;         // 选中时包围盒（图片坐标）
+  String _selMode = '';   // ''=未拖/待选，move=移动，nw/ne/sw/se=角缩放
+  Offset _selStart = Offset.zero;
+  Rect? _selBoxOrig;
   final List<void Function()> _undo = [];
   ui.Color _color = const ui.Color(0xFFFF3B30);
   double _penWidth = 6;
@@ -106,6 +108,8 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
         leading: IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close)),
         title: const Text('编辑图片', style: TextStyle(fontWeight: FontWeight.w600)),
         actions: [
+          if (_hasSel)
+            IconButton(onPressed: _deleteSel, icon: const Icon(Icons.delete_outline), tooltip: '删除选中'),
           IconButton(onPressed: _undo.isEmpty ? null : _doUndo, icon: const Icon(Icons.undo)),
           IconButton(onPressed: _img == null ? null : _finish, icon: const Icon(Icons.check), tooltip: '完成'),
         ],
@@ -139,7 +143,7 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
           painter: _EditorPainter(
             img: img, displayed: _displayed, strokes: _strokes, arrows: _arrows,
             crop: _crop, tool: _tool,
-            cur: _cur, curArrow: _curArrow,
+            cur: _cur, curArrow: _curArrow, selBox: _hasSel ? _selBox0 : null,
           ),
           size: Size.infinite,
         ),
@@ -180,22 +184,41 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
   }
 
   void _onPanStart(DragStartDetails d) {
-    if (_tool == _Tool.pen) {
-      final hit = _hitStroke(_toImage(d.localPosition));
-      if (hit != null) {
-        _moveStroke = hit;
-        _moveStrokeOrig = List.of(hit.points);
-        _moveStart = _toImage(d.localPosition);
-      } else {
-        _cur = _Stroke(_color, _penWidth)..points.add(_toImage(d.localPosition));
-      }
-    } else if (_tool == _Tool.arrow) {
+    if (_tool == _Tool.pen || _tool == _Tool.arrow) {
       final p = _toImage(d.localPosition);
-      final hit = _hitArrow(p);
-      if (hit != null) {
-        _moveArrow = hit;
-        _moveArrowA0 = hit.a; _moveArrowB0 = hit.b;
-        _moveStart = p;
+      // 已有选中：先判拖角缩放，再判框内移动。
+      if (_selStroke != null || _selArrow != null) {
+        final box = _selBox0;
+        final corner = box == null ? '' : _boxCornerHit(p, box);
+        if (corner != '') {
+          _selMode = corner;
+          _selStart = p;
+          _selBoxOrig = box;
+          return;
+        }
+        if (box != null && box.contains(p)) {
+          _selMode = 'move';
+          _selStart = p;
+          return;
+        }
+        // 点到选中对象外：取消选中，落到下面重新选/新建。
+        _clearSel();
+      }
+      // 命中已有笔画/箭头 → 选中并进入移动。
+      final st = _tool == _Tool.pen ? _hitStroke(p) : null;
+      final ar = _tool == _Tool.arrow ? _hitArrow(p) : null;
+      if (st != null || ar != null) {
+        _selStroke = st; _selArrow = ar;
+        final pts = st != null ? st.points : [ar!.a, ar.b];
+        _selPts0 = List.of(pts);
+        _selBox0 = _boxOf(pts);
+        _selMode = 'move';
+        _selStart = p;
+        return;
+      }
+      // 空白：新建。
+      if (_tool == _Tool.pen) {
+        _cur = _Stroke(_color, _penWidth)..points.add(p);
       } else {
         _curArrow = _Arrow(p, p, _color, _penWidth);
       }
@@ -212,21 +235,38 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
   }
 
   void _onPanUpdate(DragUpdateDetails d) {
-    if (_moveStroke != null) {
+    if (_selStroke != null || _selArrow != null) {
+      if (_selMode == '') return;
       final p = _toImage(d.localPosition);
-      final dx = p.dx - _moveStart.dx, dy = p.dy - _moveStart.dy;
-      final orig = _moveStrokeOrig!;
-      for (var i = 0; i < _moveStroke!.points.length; i++) {
-        _moveStroke!.points[i] = orig[i] + Offset(dx, dy);
+      final pts0 = _selPts0!;
+      final box0 = _selBox0!;
+      List<Offset> mapped;
+      if (_selMode == 'move') {
+        final d0 = p - _selStart;
+        mapped = [for (final q in pts0) q + d0];
+      } else {
+        // 角缩放：把包围盒从 box0 按拖角位移得新盒，再把原始点线性映射过去。
+        final ob = _selBoxOrig!;
+        final img = _img!;
+        double l = ob.left, t = ob.top, r = ob.right, b = ob.bottom;
+        if (_selMode.contains('w')) l = p.dx;
+        if (_selMode.contains('e')) r = p.dx;
+        if (_selMode.contains('n')) t = p.dy;
+        if (_selMode.contains('s')) b = p.dy;
+        l = l.clamp(0.0, img.width.toDouble()); t = t.clamp(0.0, img.height.toDouble());
+        r = r.clamp(0.0, img.width.toDouble()); b = b.clamp(0.0, img.height.toDouble());
+        final nb = Rect.fromLTRB(math.min(l, r), math.min(t, b), math.max(l, r), math.max(t, b));
+        final sx = box0.width <= 0 ? 1.0 : nb.width / box0.width;
+        final sy = box0.height <= 0 ? 1.0 : nb.height / box0.height;
+        mapped = [for (final q in pts0)
+          Offset(nb.left + (q.dx - box0.left) * sx, nb.top + (q.dy - box0.top) * sy)];
       }
-      setState(() {});
-      return;
-    }
-    if (_moveArrow != null) {
-      final p = _toImage(d.localPosition);
-      final d0 = p - _moveStart;
-      _moveArrow!.a = _moveArrowA0! + d0;
-      _moveArrow!.b = _moveArrowB0! + d0;
+      final s = _selStroke;
+      if (s != null) {
+        for (var i = 0; i < s.points.length; i++) s.points[i] = mapped[i];
+      } else {
+        _selArrow!.a = mapped[0]; _selArrow!.b = mapped[1];
+      }
       setState(() {});
       return;
     }
@@ -269,21 +309,83 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
   }
 
   void _onPanEnd(DragEndDetails d) {
-    if (_moveStroke != null) { _moveStroke = null; _moveStrokeOrig = null; return; }
-    if (_moveArrow != null) { _moveArrow = null; _moveArrowA0 = null; _moveArrowB0 = null; return; }
+    if (_selStroke != null || _selArrow != null) {
+      // 拖完刷新选中包围盒（供下次拖角）。
+      final pts = _selStroke != null ? _selStroke!.points : [_selArrow!.a, _selArrow!.b];
+      _selBox0 = _boxOf(pts);
+      _selMode = '';
+      return;
+    }
     if (_tool == _Tool.pen && _cur != null) {
       _strokes.add(_cur!);
       final s = _cur!;
       _undo.add(() => _strokes.remove(s));
       _cur = null;
+      _selectStroke(s);
       setState(() {});
     } else if (_tool == _Tool.arrow && _curArrow != null) {
       _arrows.add(_curArrow!);
       final a = _curArrow!;
       _undo.add(() => _arrows.remove(a));
       _curArrow = null;
+      _selectArrow(a);
       setState(() {});
     }
+  }
+
+  // 选中辅助：记录原始点与包围盒，进入选中态。
+  void _selectStroke(_Stroke s) {
+    _selStroke = s; _selArrow = null;
+    _selPts0 = List.of(s.points);
+    _selBox0 = _boxOf(s.points);
+    _selMode = '';
+  }
+
+  void _selectArrow(_Arrow a) {
+    _selArrow = a; _selStroke = null;
+    _selPts0 = [a.a, a.b];
+    _selBox0 = _boxOf([a.a, a.b]);
+    _selMode = '';
+  }
+
+  void _clearSel() {
+    _selStroke = null; _selArrow = null;
+    _selPts0 = null; _selBox0 = null; _selBoxOrig = null; _selMode = '';
+  }
+
+  // 删除当前选中对象。
+  void _deleteSel() {
+    if (_selStroke != null) _strokes.remove(_selStroke);
+    if (_selArrow != null) _arrows.remove(_selArrow);
+    _clearSel();
+    setState(() {});
+  }
+
+  bool get _hasSel => _selStroke != null || _selArrow != null;
+
+  // 点集包围盒（图片坐标），加边距便于点选与拖角。
+  Rect _boxOf(List<Offset> pts) {
+    if (pts.isEmpty) return Rect.zero;
+    double l = pts.first.dx, t = pts.first.dy, r = pts.first.dx, b = pts.first.dy;
+    for (final p in pts) {
+      if (p.dx < l) l = p.dx; if (p.dx > r) r = p.dx;
+      if (p.dy < t) t = p.dy; if (p.dy > b) b = p.dy;
+    }
+    final pad = _hitThr;
+    return Rect.fromLTRB(l - pad, t - pad, r + pad, b + pad);
+  }
+
+  // 按下点落在包围盒哪个角（图片坐标）：nw/ne/sw/se，否则 ''。
+  String _boxCornerHit(Offset p, Rect box) {
+    final thr = _hitThr;
+    final corners = {
+      'nw': Offset(box.left, box.top), 'ne': Offset(box.right, box.top),
+      'sw': Offset(box.left, box.bottom), 'se': Offset(box.right, box.bottom),
+    };
+    for (final e in corners.entries) {
+      if ((p - e.value).distance <= thr) return e.key;
+    }
+    return '';
   }
 
   Offset _clampImage(Offset p) {
@@ -398,7 +500,7 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
 
   Widget _toolbar(ThemePalette pal) {
     Widget tool(IconData ic, _Tool t) => IconButton(
-          onPressed: () => setState(() { _tool = t; _crop = null; }),
+          onPressed: () => setState(() { _tool = t; _crop = null; _clearSel(); }),
           icon: Icon(ic, color: _tool == t ? kSeed : pal.text),
         );
     return Container(
@@ -459,7 +561,7 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
 class _EditorPainter extends CustomPainter {
   _EditorPainter({required this.img, required this.displayed, required this.strokes,
     required this.arrows, required this.crop, required this.tool,
-    this.cur, this.curArrow});
+    this.cur, this.curArrow, this.selBox});
   final ui.Image img;
   final Rect displayed;
   final List<_Stroke> strokes;
@@ -468,6 +570,7 @@ class _EditorPainter extends CustomPainter {
   final _Tool tool;
   final _Stroke? cur;
   final _Arrow? curArrow;
+  final Rect? selBox;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -507,6 +610,17 @@ class _EditorPainter extends CustomPainter {
       final head = ca.width * sx * 4;
       canvas.drawLine(B, B - Offset(head * math.cos(ang + 0.5), head * math.sin(ang + 0.5)), p);
       canvas.drawLine(B, B - Offset(head * math.cos(ang - 0.5), head * math.sin(ang - 0.5)), p);
+    }
+    // 选中对象高亮：蓝色包围盒 + 四角手柄（提示可移动/拖角缩放）。
+    final sb = selBox;
+    if (sb != null) {
+      final s0 = m(sb.topLeft), s1 = m(sb.bottomRight);
+      final r = Rect.fromLTWH(s0.dx, s0.dy, (s1.dx - s0.dx).abs(), (s1.dy - s0.dy).abs());
+      canvas.drawRect(r, Paint()..color = const ui.Color(0xFF2196F3)..strokeWidth = 1.5..style = PaintingStyle.stroke);
+      final hd = Paint()..color = const ui.Color(0xFF2196F3)..style = PaintingStyle.fill;
+      for (final p in [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
+        canvas.drawRect(Rect.fromCircle(center: p, radius: 7), hd);
+      }
     }
     if (crop != null) {
       final c0 = m(crop!.topLeft), c1 = m(crop!.bottomRight);
