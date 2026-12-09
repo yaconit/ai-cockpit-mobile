@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -5,6 +8,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'conn_diag.dart';
 import 'file_open.dart';
+import 'image_editor_page.dart';
 
 enum _UpSrc { camera, gallery, file }
 
@@ -72,16 +76,26 @@ class _AppWebPageState extends State<AppWebPage> {
     );
     switch (src) {
       case _UpSrc.camera:
-        final x = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 85, maxWidth: 1600);
-        return x?.path;
+        return _pickImageEdited(ImageSource.camera);
       case _UpSrc.gallery:
-        final x = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 1600);
-        return x?.path;
+        return _pickImageEdited(ImageSource.gallery);
       case _UpSrc.file:
         return pickNativeFile();
       default:
         return null;
     }
+  }
+
+  // 拍照/相册选图 → 进编辑页（裁剪/标注）→ 编辑后 bytes 落临时文件，返回绝对路径（取消返回 null）。
+  Future<String?> _pickImageEdited(ImageSource src) async {
+    final x = await ImagePicker().pickImage(source: src, imageQuality: 90, maxWidth: 1600);
+    if (x == null) return null;
+    Uint8List? bytes = await x.readAsBytes();
+    bytes = await ImageEditorPage.open(context, bytes);
+    if (bytes == null) return null;
+    final f = File('${Directory.systemTemp.path}/upload_${DateTime.now().millisecondsSinceEpoch}.png');
+    await f.writeAsBytes(bytes);
+    return f.path;
   }
 
   @override
