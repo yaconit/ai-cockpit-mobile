@@ -59,8 +59,12 @@ class AppListPageState extends State<AppListPage> {
       if (mounted) showTopToast(context, '「${a.name}」未运行，无端口');
       return;
     }
-    // 应用 UI 在 PC 本机监听；手机按当前连接 host（LAN=PC 局域网 IP）+ 应用端口访问。
-    final url = 'http://${api.host}:$port/';
+    // 局域网：直连应用端口 http://<host>:<appPort>/。
+    // 外网（隧道）：只连网关端口，网关按 /app/{id}/ 前缀反代到本机应用端口。
+    final tunnel = widget.host?.call()?.tunnelMode ?? false;
+    final url = tunnel
+        ? 'http://${api.host}:${api.port}/app/${a.id}/'
+        : 'http://${api.host}:$port/';
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => AppWebPage(title: a.name, url: url),

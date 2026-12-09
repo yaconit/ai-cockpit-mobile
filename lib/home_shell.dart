@@ -131,6 +131,10 @@ class _HomeShellState extends State<HomeShell> {
                 AgentListPage(key: _agentKey, onSelect: _openEmployee, host: () => _chatKey.currentState),
             ],
           ),
+          AppListPage(
+            key: _appKey,
+            host: () => _chatKey.currentState,
+          ),
           ProjectListPage(
             key: _projectKey,
             host: () => _chatKey.currentState,
@@ -138,10 +142,6 @@ class _HomeShellState extends State<HomeShell> {
               _sessionKey.currentState?.refresh();
               _agentKey.currentState?.refresh();
             },
-          ),
-          AppListPage(
-            key: _appKey,
-            host: () => _chatKey.currentState,
           ),
           SettingsPage(chat: () => _chatKey.currentState),
         ],
@@ -161,8 +161,8 @@ class _HomeShellState extends State<HomeShell> {
         destinations: const [
           NavigationDestination(icon: Icon(Icons.chat_bubble_outlined), selectedIcon: Icon(Icons.chat_bubble), label: '会话'),
           NavigationDestination(icon: Icon(Icons.people_outlined), selectedIcon: Icon(Icons.people), label: '员工'),
-          NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: '项目'),
           NavigationDestination(icon: Icon(Icons.apps_outlined), selectedIcon: Icon(Icons.apps), label: '应用'),
+          NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: '项目'),
           NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: '设置'),
         ],
       ),
