@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -63,6 +64,7 @@ class ChatBubble extends StatelessWidget {
         ),
         child: _bubbleText(item, user, context),
       );
+      final actions = _BubbleActions(item: item, seed: seed, user: user);
       // 群聊：非用户气泡左侧头像 + 上方发送者名（谁说的）。
       if (!user && item.senderName.isNotEmpty) {
         return Padding(
@@ -85,6 +87,7 @@ class ChatBubble extends StatelessWidget {
                       child: Text(item.senderName, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
                     ),
                     Align(alignment: Alignment.centerLeft, child: bubble),
+                    actions,
                   ],
                 ),
               ),
@@ -92,9 +95,16 @@ class ChatBubble extends StatelessWidget {
           ),
         );
       }
-      return Align(
-        alignment: user ? Alignment.centerRight : Alignment.centerLeft,
-        child: bubble,
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: user ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          children: [
+            Align(alignment: user ? Alignment.centerRight : Alignment.centerLeft, child: bubble),
+            actions,
+          ],
+        ),
       );
     }
     if (item.isVideo) {
@@ -637,6 +647,116 @@ class ChatBubble extends StatelessWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+// 全局本地 TTS（flutter_tts）：多条气泡共用一个引擎，新播报前停旧的。
+final FlutterTts _bubbleTts = FlutterTts();
+
+// 文本气泡下方操作栏：时间 + 复制 + 本地播报。
+class _BubbleActions extends StatefulWidget {
+  const _BubbleActions({required this.item, required this.seed, required this.user});
+  final ChatItem item;
+  final Color seed;
+  final bool user;
+
+  @override
+  State<_BubbleActions> createState() => _BubbleActionsState();
+}
+
+class _BubbleActionsState extends State<_BubbleActions> {
+  bool _playing = false;
+
+  @override
+  void dispose() {
+    if (_playing) {
+      _bubbleTts.stop();
+      widget.item.ttsPlaying = false;
+    }
+    super.dispose();
+  }
+
+  String _fmtTime(int ms) {
+    if (ms <= 0) return '';
+    final dt = DateTime.fromMillisecondsSinceEpoch(ms);
+    final now = DateTime.now();
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    final hm = '$hh:$mm';
+    if (dt.year == now.year && dt.month == now.month && dt.day == now.day) return hm;
+    final mo = dt.month.toString().padLeft(2, '0');
+    final dd = dt.day.toString().padLeft(2, '0');
+    if (dt.year == now.year) return '$mo-$dd $hm';
+    return '${dt.year}-$mo-$dd $hm';
+  }
+
+  Future<void> _toggleSpeak() async {
+    final text = _plainText(widget.item.text);
+    if (text.isEmpty) return;
+    if (_playing) {
+      await _bubbleTts.stop();
+      if (mounted) setState(() => _playing = false);
+      widget.item.ttsPlaying = false;
+      return;
+    }
+    await _bubbleTts.stop();
+    try {
+      await _bubbleTts.setLanguage('zh-CN');
+      await _bubbleTts.awaitSpeakCompletion(true);
+    } catch (_) {}
+    if (mounted) setState(() => _playing = true);
+    widget.item.ttsPlaying = true;
+    await _bubbleTts.speak(text);
+    if (mounted) setState(() => _playing = false);
+    widget.item.ttsPlaying = false;
+  }
+
+  // 剥 markdown 标记与 MEDIA 行，只留可朗读的纯文本。
+  String _plainText(String raw) {
+    final lines = <String>[];
+    for (final line in raw.split('\n')) {
+      if (line.trim().startsWith('MEDIA:')) continue;
+      lines.add(line);
+    }
+    var t = lines.join('\n');
+    t = t.replaceAll(RegExp(r'```[\s\S]*?```'), '');
+    t = t.replaceAll(RegExp(r'`([^`]*)`'), r'$1');
+    t = t.replaceAll(RegExp(r'!\[[^\]]*\]\([^)]*\)'), '');
+    t = t.replaceAll(RegExp(r'\[([^\]]*)\]\([^)]*\)'), r'$1');
+    t = t.replaceAll(RegExp(r'[#*_>~]'), '');
+    return t.trim();
+  }
+
+  void _copy() {
+    Clipboard.setData(ClipboardData(text: widget.item.text));
+    showTopToast(context, '已复制');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = ThemePalette.of(context);
+    final time = _fmtTime(widget.item.tsMs);
+    final iconColor = pal.text.withValues(alpha: 0.55);
+    return Padding(
+      padding: EdgeInsets.only(top: 2, left: widget.user ? 0 : 4, right: widget.user ? 4 : 0),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (time.isNotEmpty)
+            Text(time, style: TextStyle(fontSize: 11, color: iconColor)),
+          if (time.isNotEmpty) const SizedBox(width: 8),
+          GestureDetector(
+            onTap: _copy,
+            child: Icon(Icons.copy_rounded, size: 16, color: iconColor),
+          ),
+          const SizedBox(width: 10),
+          GestureDetector(
+            onTap: _toggleSpeak,
+            child: Icon(_playing ? Icons.volume_off_rounded : Icons.volume_up_rounded, size: 16, color: _playing ? widget.seed : iconColor),
+          ),
+        ],
+      ),
     );
   }
 }
