@@ -467,6 +467,9 @@ class DevicePageState extends State<DevicePage>
     // 立即清空旧员工气泡 + 置加载态：从切换瞬间就显「加载中…」，消除网络卡时旧员工消息窜台空窗。
     _historyLoading = true;
     _client?.clearChat();
+    // 切员工瞬间就把 client 当前员工 id 置为新员工：core 转推帧带 agentId，本端据此丢弃
+    // 切换时间窗内旧员工 A 仍在途的 subtitle/reply_start（防 A 消息串到 B）。
+    _client?.currentAgentId = a.id;
     if (mounted) setState(() {});
     // 订阅会话（core 据 sessionKey 定位发消息落点与实时流转推）。
     _client?.subscribeSession(sessionKey);
@@ -554,6 +557,8 @@ class DevicePageState extends State<DevicePage>
   Future<void> _bindAgent(AgentApi api, AgentInfo a, {String sessionKey = '', String sessionId = ''}) async {
     try {
       await api.bind(a.id);
+      // 绑定成功即把 client 当前员工 id 置为本员工：core 转推帧带 agentId，本端据此过滤非当前员工的在途流。
+      _client?.currentAgentId = a.id;
       // 改绑成功后立刻再拉一次刷新卡片（契约要求）
       final fresh = await api.currentAgent();
       if (mounted) setState(() => _agent = fresh ?? a);

@@ -95,6 +95,9 @@ class IotDeviceClient {
   /// 当前订阅的单聊会话 key（agent:main / heartbeat:xxx:main / task:xxx 等）。打开哪条会话就上报哪条；
   /// core 据此定位发消息落点与实时流转推（同一员工多会话不串台）。空=未上报（core 默认 agent:main）。
   String _subscribedSessionKey = '';
+  /// 当前绑定员工 id：切换员工瞬间到 core 收到新 subscribeSession 有时间窗，期间旧员工在途实时流
+  /// （subtitle/reply_start）仍会按旧 cur_session 推来。core 转推帧带 agentId，本端据此丢弃非当前员工的流。
+  String currentAgentId = '';
   /// 待显示字幕缓存：subtitle 帧到达先入此队，等对应 PCM 段 _playSegment 真正开播时才按序刷进 chatItems，
   /// 保证字幕与语音逐句同步（播哪句出哪句）。
   final List<String> _pendingSubs = [];

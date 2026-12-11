@@ -12,6 +12,15 @@ extension IotFrames on IotDeviceClient {
     }
   }
 
+  // 实时流帧是否属于当前绑定员工：core 转推 subtitle/reply_start 带 agentId 时，丢弃非当前员工的在途流
+  // （切员工时间窗内旧员工 A 仍在推的流会按旧 cur_session 推来，防 A 消息串到 B）。core 未带 agentId 时不过滤（向后兼容）。
+  bool _frameForCurrentAgent(Map<String, dynamic> v) {
+    final aid = v['agentId'] as String?;
+    if (aid == null || aid.isEmpty) return true;
+    if (currentAgentId.isEmpty) return true;
+    return aid == currentAgentId;
+  }
+
   // 收到 TTS 帧先攒进当前段；连续 600ms 无新帧即认为该段推完，入队待播。
   void _enqueuePcm(Uint8List pcm) {
     if (_turnAborted) return; // 旧轮在途 PCM（切回后补推）直接丢弃，不攒不入队。
@@ -60,6 +69,7 @@ extension IotFrames on IotDeviceClient {
       case 'reply_start':
         // 网关每条 assistant 消息边界推一次 reply_start = 气泡边界：每个 reply_start 开一个新气泡，
         // 与 PC 端每条 assistant 消息一个气泡对齐（core 一轮多工具轮会发多个 reply_start = 多个气泡）。
+        if (!_frameForCurrentAgent(v)) break;
         debugPrint('[BUBBLE] reply_start -> new bubble');
         for (var i = chatItems.length - 3; i < chatItems.length; i++) {
           if (i < 0) continue;
@@ -98,6 +108,7 @@ extension IotFrames on IotDeviceClient {
       case 'subtitle':
         // token 字幕流：不 trim——token 是原文切片，边界空白（换行/标题空格/列表标记）必须保留，
         // 否则拼接后 markdown 结构被破坏（流式渲染错乱，重进走 history 完整 text 才正常）。
+        if (!_frameForCurrentAgent(v)) break;
         final text = v['text'] as String? ?? '';
         if (text.isNotEmpty) {
           // token 字幕流：只负责气泡全文实时显示（_appendText 累积）。
