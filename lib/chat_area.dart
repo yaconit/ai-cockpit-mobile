@@ -53,6 +53,43 @@ class _ChatAreaState extends State<ChatArea> {
     super.dispose();
   }
 
+  // 微信式时间分隔：与上一条间隔 >5 分钟才在该条上方插居中时间；第一条不显示。
+  bool _needTimeSep(List<ChatItem> items, int i) {
+    if (i == 0) return false;
+    final cur = items[i].tsMs;
+    if (cur <= 0) return false;
+    final prev = items[i - 1].tsMs;
+    if (prev <= 0) return true;
+    return cur - prev > 5 * 60 * 1000;
+  }
+
+  // 微信分级时间：今天 时:分 / 昨天 时:分 / 本周内 星期X 时:分 / 今年内 M月D日 时:分 / 跨年 YYYY年M月D日 时:分。
+  String _wxTime(int ms) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(ms);
+    final now = DateTime.now();
+    final hm = '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    final today = DateTime(now.year, now.month, now.day);
+    final that = DateTime(dt.year, dt.month, dt.day);
+    final dayDiff = today.difference(that).inDays;
+    if (dayDiff == 0) return hm;
+    if (dayDiff == 1) return '昨天 $hm';
+    if (dayDiff >= 2 && dayDiff <= 6) {
+      const wk = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
+      return '${wk[dt.weekday - 1]} $hm';
+    }
+    if (dt.year == now.year) return '${dt.month}月${dt.day}日 $hm';
+    return '${dt.year}年${dt.month}月${dt.day}日 $hm';
+  }
+
+  Widget _timeSep(int ms) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Center(
+        child: Text(_wxTime(ms), style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final items = widget.items;
@@ -139,17 +176,24 @@ class _ChatAreaState extends State<ChatArea> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             itemCount: items.length,
             separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (_, i) => ChatBubble(
-              key: items[i].highlight != -1 ? _hlKey : null,
-              item: items[i],
-              seed: widget.seed,
-              onTapVideo: widget.onTapVideo,
-              onTapImage: widget.onTapImage,
-              onTapAudio: () => widget.onTapAudio(items[i]),
-              mediaUrl: widget.mediaUrl,
-              askAI: widget.askAI,
-              avatarBuilder: widget.avatarBuilder,
-            ),
+            itemBuilder: (_, i) {
+              final sep = _needTimeSep(items, i);
+              final bubble = ChatBubble(
+                key: items[i].highlight != -1 ? _hlKey : null,
+                item: items[i],
+                seed: widget.seed,
+                onTapVideo: widget.onTapVideo,
+                onTapImage: widget.onTapImage,
+                onTapAudio: () => widget.onTapAudio(items[i]),
+                mediaUrl: widget.mediaUrl,
+                askAI: widget.askAI,
+                avatarBuilder: widget.avatarBuilder,
+              );
+              if (!sep) return bubble;
+              return Column(
+                children: [_timeSep(items[i].tsMs), bubble],
+              );
+            },
           ),
         ),
         if (!_stickToBottom)

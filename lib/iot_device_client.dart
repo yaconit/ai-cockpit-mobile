@@ -225,7 +225,7 @@ class IotDeviceClient {
     final last = chatItems.isNotEmpty ? chatItems.last : null;
     if (_newBubblePending || last == null || !last.isText || last.isUser != isUser) {
       debugPrint('[NEWBUBBLE] append-new user=$isUser pending=$_newBubblePending lastIsText=${last != null && last.isText} len=${chatItems.length}');
-      chatItems.add(ChatItem.text(text, isUser: isUser));
+      chatItems.add(ChatItem.text(text, isUser: isUser)..tsMs = DateTime.now().millisecondsSinceEpoch);
       _newBubblePending = false;
     } else {
       last.text = last.text.isEmpty ? text : last.text + text;
