@@ -22,17 +22,16 @@ List<ChatItem> parseHistoryRows(
     final content = (r['content'] ?? '').toString();
     final isUser = role == 'user';
     final rseq = (r['seq'] as num?)?.toInt() ?? -1;
-    final rts = _parseTsMs(r['ts']);
     final images = (r['images'] as List?)?.whereType<Map>().toList() ?? const [];
     if (images.isEmpty) {
       final cleaned = content.replaceAll(_imgMark, '').trim();
-      _emitText(cleaned, isUser, out, rseq, rts, mediaUrl);
+      _emitText(cleaned, isUser, out, rseq, mediaUrl);
       continue;
     }
     var last = 0;
     for (final m in _imgMark.allMatches(content)) {
       final seg = content.substring(last, m.start).trim();
-      _emitText(seg, isUser, out, rseq, rts, mediaUrl);
+      _emitText(seg, isUser, out, rseq, mediaUrl);
       last = m.end;
       final idx = int.tryParse(m.group(1) ?? '') ?? -1;
       if (idx < 0 || idx >= images.length) continue;
@@ -40,19 +39,19 @@ List<ChatItem> parseHistoryRows(
       if (bytes != null) out.add(ChatItem.image(bytes, isUser: isUser)..seq = rseq);
     }
     final tail = content.substring(last).replaceAll(_imgMark, '').trim();
-    _emitText(tail, isUser, out, rseq, rts, mediaUrl);
+    _emitText(tail, isUser, out, rseq, mediaUrl);
   }
   return out;
 }
 
-void _emitText(String seg, bool isUser, List<ChatItem> out, int seq, int tsMs,
+void _emitText(String seg, bool isUser, List<ChatItem> out, int seq,
     String Function(String path) mediaUrl) {
   if (seg.isEmpty) return;
   final buf = <String>[];
   void flush() {
     if (buf.isEmpty) return;
     final t = buf.join('\n').trim();
-    if (t.isNotEmpty) out.add(ChatItem.text(t, isUser: isUser)..seq = seq..tsMs = tsMs);
+    if (t.isNotEmpty) out.add(ChatItem.text(t, isUser: isUser)..seq = seq);
     buf.clear();
   }
   for (final line in seg.split('\n')) {
@@ -78,17 +77,6 @@ void _emitText(String seg, bool isUser, List<ChatItem> out, int seq, int tsMs,
     }
   }
   flush();
-}
-
-// server ts 可能是 RFC3339 字符串或 epoch 毫秒数字，统一转 epoch 毫秒（解析失败返回 0）。
-int _parseTsMs(dynamic v) {
-  if (v == null) return 0;
-  if (v is num) return v.toInt();
-  final s = v.toString();
-  if (s.isEmpty) return 0;
-  final n = int.tryParse(s);
-  if (n != null) return n;
-  return DateTime.tryParse(s)?.millisecondsSinceEpoch ?? 0;
 }
 
 String _mediaKind(String path) {

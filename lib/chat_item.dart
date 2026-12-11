@@ -36,8 +36,4 @@ class ChatItem {
   String senderName = '';
   // 群聊发送者 id（查头像用，空=无）。
   String senderId = '';
-  // 消息时间（epoch 毫秒，0=未知）：实时气泡取本地 DateTime.now()，历史取 server ts。
-  int tsMs = 0;
-  // 文本气泡本地朗读态（flutter_tts）：驱动播报按钮切图标。
-  bool ttsPlaying = false;
 }
