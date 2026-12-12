@@ -65,6 +65,16 @@ extension IotHistory on IotDeviceClient {
     bool isDup(ChatItem it) {
       if (it.seq >= 0) return serverSeqs.contains(it.seq);
       if (it.isText) {
+        // seq<0 实时 partial 气泡：与 server 落库版同源（流式），整段 norm 必互相包含（任一方向）。
+        // 先整段包含判重（短者>=8 防短文本误伤）：partial 末尾追加 token 会让按行切段的 every 漏判
+        // （追加段 server 里没有），整段包含能兜住。
+        final full = _normText(it.text);
+        if (full.length >= 8 && serverText.any((s) => s.length >= 8 && (s == full || s.contains(full) || full.contains(s)))) {
+          return true;
+        }
+        // 图片投会话时 core 喂模型的正文是 [[IMG:n]] 占位符（图片本体另走 image 帧）。
+        // 实时转推回设备时若原样渲染会多出一个「[[IMG:0]]」文字气泡，与历史路径（history_parse 剥占位符）对齐：
+        // 先剥掉 [[IMG:n]]，剥完为空（纯图片消息）就不渲染文字气泡。
         // 实时气泡 text 可能含字面 MEDIA 行（_bubbleText 渲染成卡片），server 侧已按 _emitText
         // 把 MEDIA 行拆成独立媒体卡片、文本气泡不含 path。去重须同口径：按 MEDIA 行切段逐段比对，
         // 全部段都在 server 才判重（防含图/文件轮次的实时气泡与 server 版重复并存）。
