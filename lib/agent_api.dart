@@ -153,16 +153,20 @@ class AgentApi {
 
   /// 当前绑定员工主会话的历史消息：GET /device/history?id=&token=
   /// 返回 [{role, content, seq}]，调用方按 role 分气泡。
-  Future<List<Map<String, dynamic>>> history() async {
-    final v = await _call('GET', '/device/history');
+  /// since>=0 时只返回 seq>since 的新增行（增量拉取，省流量）；缺省全量。
+  Future<List<Map<String, dynamic>>> history({int since = -1}) async {
+    final q = since >= 0 ? '&since=$since' : '';
+    final v = await _call('GET', '/device/history', extraQ: q);
     final list = v['messages'];
     if (list is! List) return const [];
     return list.whereType<Map<String, dynamic>>().toList();
   }
 
   /// 按 sessionId 拉任意会话历史（定时/任务会话点开只读）：GET /device/session/history?sid=
-  Future<List<Map<String, dynamic>>> sessionHistory(String sid) async {
-    final v = await _call('GET', '/device/session/history', extraQ: '&sid=$sid');
+  /// since>=0 时只返回 seq>since 的新增行。
+  Future<List<Map<String, dynamic>>> sessionHistory(String sid, {int since = -1}) async {
+    final q = since >= 0 ? '&sid=$sid&since=$since' : '&sid=$sid';
+    final v = await _call('GET', '/device/session/history', extraQ: q);
     final list = v['messages'];
     if (list is! List) return const [];
     return list.whereType<Map<String, dynamic>>().toList();

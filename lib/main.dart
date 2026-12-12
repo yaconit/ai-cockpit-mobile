@@ -358,8 +358,30 @@ class DevicePageState extends State<DevicePage>
 
   // 拉取当前员工主会话历史并灌进气泡（切员工/重连后恢复上下文）。
   Future<void> _loadHistory(AgentApi api, {bool force = false, bool replace = false, String sessionId = ''}) async {
+    // 缓存 key：非主会话用 sessionId，主会话用 agent:<id>。缓存原始 rows，切回同一会话时秒开。
+    final cacheKey = sessionId.isNotEmpty ? sessionId : 'agent:${_agent?.id ?? _openAgentId}';
     // replace=true（切员工/切项目）：先清空旧员工气泡（消除窜台），空窗期显「加载中…」占位（消除空白闪烁）。
     if (replace) {
+      final cached = _histCache[cacheKey];
+      if (cached != null && cached.isNotEmpty) {
+        // 命中本地缓存：先用缓存秒开（不显加载中），再后台增量拉 seq>maxSeq 的新增。
+        _client?.loadHistory(cached, replace: true);
+        if (mounted) setState(() {});
+        final maxSeq = cached.map((r) => (r['seq'] as num?)?.toInt() ?? -1).reduce((a, b) => a > b ? a : b);
+        try {
+          final inc = sessionId.isNotEmpty
+              ? await api.sessionHistory(sessionId, since: maxSeq)
+              : await api.history(since: maxSeq);
+          if (inc.isNotEmpty) {
+            final merged = [...cached, ...inc];
+            _histCache[cacheKey] = merged;
+            _client?.loadHistory(merged, force: true);
+          }
+        } catch (_) {}
+        _historyLoading = false;
+        if (mounted) setState(() {});
+        return;
+      }
       _historyLoading = true;
       _client?.clearChat();
       if (mounted) setState(() {});
@@ -367,6 +389,7 @@ class DevicePageState extends State<DevicePage>
     try {
       // sessionId 非空=非主会话（心跳/任务/定时）：按 sid 拉历史；否则拉当前绑定员工主会话。
       final rows = sessionId.isNotEmpty ? await api.sessionHistory(sessionId) : await api.history();
+      _histCache[cacheKey] = rows;
       _client?.loadHistory(rows, force: force, replace: replace);
     } catch (_) {}
     _historyLoading = false;
@@ -447,6 +470,7 @@ class DevicePageState extends State<DevicePage>
   // （core 发消息落点/实时流转推按它定位）+ 按 sessionId 拉历史；空=普通主会话。
   Future<void> bindFromList(AgentInfo a, {String sessionKey = '', String sessionId = ''}) async {
     _openSessionId = sessionId;
+    _openAgentId = a.id;
     // 切回当前已绑的同一员工且同一会话：不 abort、不清空气泡、不重绑。否则会把还在跑的推理中断。
     if (_agent?.id == a.id && _client != null && _subKey == sessionKey) return;
     _subKey = sessionKey;
@@ -551,6 +575,10 @@ class DevicePageState extends State<DevicePage>
 
   // 当前打开会话的 sessionId（非主会话拉历史用）与订阅 key（去重用）。
   String _openSessionId = '';
+  // 当前打开会话所属员工 id（切员工瞬间 _agent 还是旧的，缓存 key 靠它）。
+  String _openAgentId = '';
+  // 会话历史原始 rows 内存缓存（key=sessionId 或 agent:<id>）：切回同一会话时秒开 + 增量拉取。
+  final Map<String, List<Map<String, dynamic>>> _histCache = {};
   String _subKey = '';
 
   // 切员工/切会话后重绑 + 拉历史：sessionKey/sessionId 非空=非主会话，按 sessionId 拉历史并订阅 key。
