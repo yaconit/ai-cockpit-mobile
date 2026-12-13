@@ -727,10 +727,18 @@ class IotDeviceClient {
   static const int _sentDupWindowMs = 15000;
 
   // 文字上行：发 talk_text 帧 + 本地立即加右气泡。网关会回推 user_text，靠 _isDupSent 去重。
-  void sendText(String text) {
+  // 回前台/切网后 ws 可能 offline/connecting/半开：先 _ensureOnline 等就绪，再发；
+  // sink.add 抛异常（socket 已断）则 force reconnect 重发一次。与 sendImage 同口径。
+  Future<void> sendText(String text) async {
     final t = text.trim();
     if (t.isEmpty) return;
-    _send({'t': 'talk_text', 'text': t});
+    if (!await _ensureOnline()) return;
+    try {
+      _send({'t': 'talk_text', 'text': t});
+    } catch (_) {
+      if (!await _forceReconnectAndWait()) return;
+      try { _send({'t': 'talk_text', 'text': t}); } catch (_) { return; }
+    }
     // 用户主动发文字必独立成气泡：先置 pending 再 append，否则上一条也是 user 气泡时会被并进上一条。
     _newBubblePending = true;
     _appendText(t, isUser: true);

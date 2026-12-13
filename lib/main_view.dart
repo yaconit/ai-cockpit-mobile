@@ -168,7 +168,7 @@ extension MainView on DevicePageState {
       await _connect();
       return;
     }
-    c.sendText(t);
+    await c.sendText(t);
     _text.clear();
   }
 
