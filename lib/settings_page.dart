@@ -9,9 +9,11 @@ import 'theme_mode.dart';
 
 /// 设置页：扫码绑定 / 隧道管理 / 语音播报静音。连接相关动作走聊天页（连接层）上下文。
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key, required this.chat});
+  const SettingsPage({super.key, required this.chat, this.onOpenProjects});
   // 提供常驻聊天页 state（连接层）。null = 尚未就绪。
   final DevicePageState? Function() chat;
+  // 打开项目列表页（项目从底部 tab 移到设置，点击 push 打开）。
+  final VoidCallback? onOpenProjects;
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +27,8 @@ class SettingsPage extends StatelessWidget {
       body: ListView(
         children: [
           _tile(context, Icons.qr_code_scanner, '扫码绑定', '扫描配网码连接网关', () => chat()?.openScan()),
+          if (onOpenProjects != null)
+            _tile(context, Icons.folder_outlined, '项目', '查看/切换当前项目', onOpenProjects!),
           _tile(context, Icons.hub_outlined, '隧道管理', '查看/重连外网隧道', () => chat()?.openTunnel()),
           _MutedTile(chat: chat),
           const _SimTile(),

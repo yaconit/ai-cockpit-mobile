@@ -11,6 +11,7 @@ import 'notif_service.dart';
 import 'project_list_page.dart';
 import 'session_list_page.dart';
 import 'settings_page.dart';
+import 'task_list_page.dart';
 
 /// 首页壳：底部四标签（会话 / 员工 / 项目 / 设置），仿微信底部栏。
 /// 连接由常驻的聊天页（DevicePage）持有，只建一次；点员工只切绑定 + 显示聊天页，不重连。
@@ -28,7 +29,7 @@ class _HomeShellState extends State<HomeShell> {
   final GlobalKey<DevicePageState> _chatKey = GlobalKey<DevicePageState>();
   final GlobalKey<SessionListPageState> _sessionKey = GlobalKey<SessionListPageState>();
   final GlobalKey<AgentListPageState> _agentKey = GlobalKey<AgentListPageState>();
-  final GlobalKey<ProjectListPageState> _projectKey = GlobalKey<ProjectListPageState>();
+  final GlobalKey<TaskListPageState> _taskKey = GlobalKey<TaskListPageState>();
   final GlobalKey<AppListPageState> _appKey = GlobalKey<AppListPageState>();
   bool _chatVisible = false;
   // 进入聊天页前所在的底部标签（0=会话 / 1=员工）：退出聊天页时回到该标签。
@@ -123,7 +124,7 @@ class _HomeShellState extends State<HomeShell> {
                 onProjectSwitch: () {
                   _sessionKey.currentState?.refresh();
                   _agentKey.currentState?.refresh();
-                  _projectKey.currentState?.refresh();
+                  _taskKey.currentState?.refresh();
                   _chatKey.currentState?.refreshSession();
                 },
               ),
@@ -135,15 +136,23 @@ class _HomeShellState extends State<HomeShell> {
             key: _appKey,
             host: () => _chatKey.currentState,
           ),
-          ProjectListPage(
-            key: _projectKey,
+          TaskListPage(
+            key: _taskKey,
             host: () => _chatKey.currentState,
-            onProjectSwitched: () {
-              _sessionKey.currentState?.refresh();
-              _agentKey.currentState?.refresh();
-            },
           ),
-          SettingsPage(chat: () => _chatKey.currentState),
+          SettingsPage(
+            chat: () => _chatKey.currentState,
+            onOpenProjects: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => ProjectListPage(
+                host: () => _chatKey.currentState,
+                onProjectSwitched: () {
+                  _sessionKey.currentState?.refresh();
+                  _agentKey.currentState?.refresh();
+                  _taskKey.currentState?.refresh();
+                },
+              ),
+            )),
+          ),
         ],
       ),
       bottomNavigationBar: _chatVisible
@@ -162,7 +171,7 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(icon: Icon(Icons.chat_bubble_outlined), selectedIcon: Icon(Icons.chat_bubble), label: '会话'),
           NavigationDestination(icon: Icon(Icons.people_outlined), selectedIcon: Icon(Icons.people), label: '员工'),
           NavigationDestination(icon: Icon(Icons.apps_outlined), selectedIcon: Icon(Icons.apps), label: '应用'),
-          NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: '项目'),
+          NavigationDestination(icon: Icon(Icons.task_alt_outlined), selectedIcon: Icon(Icons.task_alt), label: '任务'),
           NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: '设置'),
         ],
       ),

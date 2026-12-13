@@ -210,6 +210,24 @@ class AgentApi {
     await _call('POST', '/device/project/switch', body: {'projectId': projectId});
   }
 
+  /// 当前激活项目的任务列表：GET /device/tasks?id=&token=
+  /// 返回 {ok, tasks:[{id, summary, status, activeStep, engineState, startedAt, updatedAt}]}。
+  Future<List<TaskInfo>> listTasks() async {
+    final v = await _call('GET', '/device/tasks');
+    final list = v['tasks'];
+    if (list is! List) return const [];
+    return list.whereType<Map<String, dynamic>>().map(TaskInfo.fromJson).toList();
+  }
+
+  /// 某任务的执行步骤：GET /device/task/steps?tid=&id=&token=
+  /// 返回 {ok, steps:[{stepIndex, title, agentName, status, result}]}。
+  Future<List<StepInfo>> taskSteps(int tid) async {
+    final v = await _call('GET', '/device/task/steps', extraQ: '&tid=$tid');
+    final list = v['steps'];
+    if (list is! List) return const [];
+    return list.whereType<Map<String, dynamic>>().map(StepInfo.fromJson).toList();
+  }
+
   /// 应用列表（PC 端接入的应用）：GET /device/apps?id=&token=
   /// 返回 {ok, apps:[{id,name,group,emoji,description,version,status,hasUi,running,port,configPort}]}。
   Future<List<AppInfo>> listApps() async {
@@ -326,6 +344,66 @@ class ProjectInfo {
       progress: (v['progress'] ?? '').toString(),
       presence: (v['presence'] ?? '').toString(),
       createdAt: (v['createdAt'] ?? '').toString(),
+    );
+  }
+}
+
+/// 任务（当前激活项目下）：id / 摘要 / 状态 / 当前活动步骤 / 引擎态 / 起止时间。
+class TaskInfo {
+  const TaskInfo({
+    required this.id,
+    this.summary = '',
+    this.status = '',
+    this.activeStep = '',
+    this.engineState = '',
+    this.startedAt = '',
+    this.updatedAt = '',
+  });
+
+  final int id;
+  final String summary;
+  final String status;
+  final String activeStep;
+  final String engineState;
+  final String startedAt;
+  final String updatedAt;
+
+  static TaskInfo fromJson(Map<String, dynamic> v) {
+    return TaskInfo(
+      id: (v['id'] as num?)?.toInt() ?? 0,
+      summary: (v['summary'] ?? '').toString(),
+      status: (v['status'] ?? '').toString(),
+      activeStep: (v['activeStep'] ?? '').toString(),
+      engineState: (v['engineState'] ?? '').toString(),
+      startedAt: (v['startedAt'] ?? '').toString(),
+      updatedAt: (v['updatedAt'] ?? '').toString(),
+    );
+  }
+}
+
+/// 任务步骤：序号 / 标题 / 执行员工 / 状态 / 结果摘要。
+class StepInfo {
+  const StepInfo({
+    this.stepIndex = 0,
+    this.title = '',
+    this.agentName = '',
+    this.status = '',
+    this.result = '',
+  });
+
+  final int stepIndex;
+  final String title;
+  final String agentName;
+  final String status;
+  final String result;
+
+  static StepInfo fromJson(Map<String, dynamic> v) {
+    return StepInfo(
+      stepIndex: (v['stepIndex'] as num?)?.toInt() ?? 0,
+      title: (v['title'] ?? '').toString(),
+      agentName: (v['agentName'] ?? '').toString(),
+      status: (v['status'] ?? '').toString(),
+      result: (v['result'] ?? '').toString(),
     );
   }
 }
