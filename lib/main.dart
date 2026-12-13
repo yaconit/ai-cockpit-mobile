@@ -647,14 +647,16 @@ class DevicePageState extends State<DevicePage>
     if (s == AppLifecycleState.resumed) {
       final c = _client;
       if (c == null) return;
-      // 录音中（连续实时会话活跃）不重建。
+      debugPrint('[LIFE] resumed recording=${c.recording} state=${c.state} connecting=$_connecting');
+      // HTTP 补历史与 ws/录音无关，无条件先拉（后台期间网关侧新产生的消息）。
+      // 不能放在 recording 判断之后：录音态卡 true 会连带挡掉补历史，回前台看不到最新消息。
+      _loadHistory(_mkApi(), force: true);
+      // 录音中（连续实时会话活跃）不重建 ws（避免打断录音）。
       if (c.recording) return;
       // 回前台一律强制重建连接：后台会挂起 Dart Timer，lastRxMs 停在后台前时刻，
       // 后台停留 <20s 时 healthy 会误判「连接活着」，但 ws 实际已被系统半开断开，
       // 不重建就收不到实时下行帧（退出重进=重建才正常）。_connecting 去抖防 MIUI 抖动并发。
       _connect();
-      // 重建是异步的，HTTP 拉历史不依赖 ws，立即补一次后台期间网关侧新产生的消息（合并去重）。
-      _loadHistory(_mkApi(), force: true);
     }
   }
 
