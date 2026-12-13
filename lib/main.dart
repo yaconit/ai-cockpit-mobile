@@ -649,17 +649,12 @@ class DevicePageState extends State<DevicePage>
       if (c == null) return;
       // 录音中（连续实时会话活跃）不重建。
       if (c.recording) return;
-      // 健康判定：online 且近期收到过下行帧（网关每 15s 推 ping，阈值 20s）= 连接活着，不重建。
-      // 防 MIUI inactive↔resumed 抖动致连上又被 dispose 反复重连。仅确认断开/不健康才重建。
-      final now = DateTime.now().millisecondsSinceEpoch;
-      final healthy = c.state == ConnState.online && (now - c.lastRxMs) < 20000;
-      if (healthy) {
-        // 连接活着不重建，但后台期间网关侧可能产生了新消息未推过来（ws 半开/后台挂起），
-        // 主动拉一次历史补回（loadHistory 已改合并去重，不丢不重）。
-        _loadHistory(_mkApi(), force: true);
-        return;
-      }
+      // 回前台一律强制重建连接：后台会挂起 Dart Timer，lastRxMs 停在后台前时刻，
+      // 后台停留 <20s 时 healthy 会误判「连接活着」，但 ws 实际已被系统半开断开，
+      // 不重建就收不到实时下行帧（退出重进=重建才正常）。_connecting 去抖防 MIUI 抖动并发。
       _connect();
+      // 重建是异步的，HTTP 拉历史不依赖 ws，立即补一次后台期间网关侧新产生的消息（合并去重）。
+      _loadHistory(_mkApi(), force: true);
     }
   }
 
