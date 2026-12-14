@@ -220,6 +220,22 @@ class AgentApi {
     return '';
   }
 
+  /// 「全部项目」开关真值（后端 system_meta 全局共享，与 PC 同源）：GET /device/projects/show-all
+  Future<bool> showAllProjects() async {
+    final v = await _call('GET', '/device/projects/show-all');
+    return v['showAll'] == true;
+  }
+
+  /// 写「全部项目」开关：POST /device/projects/show-all body {showAll}
+  Future<void> setShowAllProjects(bool on) async {
+    await _call('POST', '/device/projects/show-all', body: {'showAll': on});
+  }
+
+  /// 设置项目在线/离线状态：POST /device/project/presence body {projectId, presence:"online"|"offline"}
+  Future<void> setProjectPresence(int projectId, String presence) async {
+    await _call('POST', '/device/project/presence', body: {'projectId': projectId, 'presence': presence});
+  }
+
   /// 当前激活项目的任务列表：GET /device/tasks?id=&token=
   /// 返回 {ok, tasks:[{id, summary, status, activeStep, engineState, startedAt, updatedAt}]}。
   Future<List<TaskInfo>> listTasks() async {

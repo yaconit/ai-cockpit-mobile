@@ -25,6 +25,8 @@ class ProjectListPageState extends State<ProjectListPage> {
   bool _loading = true;
   String _err = '';
   int _currentId = 0; // 本地记住已切换的项目（高亮）。
+  // 「全部项目」开关（真源=后端 system_meta，与 PC 同源）。
+  bool _showAll = false;
 
   @override
   void initState() {
@@ -44,6 +46,7 @@ class ProjectListPageState extends State<ProjectListPage> {
     }
     try {
       final list = await api.listProjects();
+      try { _showAll = await api.showAllProjects(); } catch (_) {}
       if (mounted) setState(() { _projects = list; _loading = false; _err = ''; });
     } catch (e) {
       if (mounted) setState(() { _loading = false; _err = '项目列表获取失败：$e'; });
@@ -102,6 +105,62 @@ class ProjectListPageState extends State<ProjectListPage> {
     return '创建于 $date';
   }
 
+  // 顶部「全部项目」开关：读写后端 system_meta 真源（与 PC 同源），切换后刷新会话列表。
+  Widget _allProjectsTile(ThemePalette pal) {
+    return Container(
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: pal.divider))),
+      child: ListTile(
+        dense: true,
+        visualDensity: const VisualDensity(vertical: -1),
+        leading: const Icon(Icons.apps_outlined, color: kSeed),
+        title: Text('全部项目', style: TextStyle(color: pal.text)),
+        subtitle: Text('开启后会话列表显示所有项目的会话', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
+        trailing: Transform.scale(
+          scale: 0.8,
+          child: Switch(
+            value: _showAll,
+            activeColor: kSeed,
+            onChanged: (on) async {
+              setState(() => _showAll = on);
+              final api = await _mkApi();
+              if (api == null) return;
+              try { await api.setShowAllProjects(on); } catch (_) {}
+              widget.onProjectSwitched?.call();
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  // 在线/离线状态 chip：点击切换 presence（online↔offline）。不触发切项目（独立手势）。
+  Widget _presenceChip(ProjectInfo p) {
+    final offline = p.presence.trim().toLowerCase() == 'offline';
+    final c = offline ? Colors.grey : kSeed;
+    return GestureDetector(
+      onTap: () => _togglePresence(p),
+      child: Container(
+        margin: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(6)),
+        child: Text(offline ? '离线' : '在线', style: TextStyle(fontSize: 12, color: c)),
+      ),
+    );
+  }
+
+  Future<void> _togglePresence(ProjectInfo p) async {
+    final api = await _mkApi();
+    if (api == null) return;
+    final next = p.presence.trim().toLowerCase() == 'offline' ? 'online' : 'offline';
+    try {
+      await api.setProjectPresence(p.id, next);
+      await _load();
+      if (mounted) showTopToast(context, '「${p.name}」已设为${next == 'offline' ? '离线' : '在线'}');
+    } catch (e) {
+      if (mounted) showTopToast(context, '设置失败：$e');
+    }
+  }
+
   Widget build(BuildContext context) {
     final pal = ThemePalette.of(context);
     return Scaffold(
@@ -124,10 +183,10 @@ class ProjectListPageState extends State<ProjectListPage> {
                       color: kSeed,
                       onRefresh: _load,
                       child: ListView.builder(
-                        itemExtent: 64,
-                        itemCount: _projects.length,
+                        itemCount: _projects.length + 1,
                         itemBuilder: (_, i) {
-                          final p = _projects[i];
+                          if (i == 0) return _allProjectsTile(pal);
+                          final p = _projects[i - 1];
                           final cur = p.status.trim().toLowerCase() == 'active';
                           return Container(
                             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: pal.divider))),
@@ -137,7 +196,13 @@ class ProjectListPageState extends State<ProjectListPage> {
                               leading: _avatar(p),
                               title: Text(p.name, style: TextStyle(color: pal.text)),
                               subtitle: Text(_createdText(p.createdAt), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
-                              trailing: _activeBadge(cur),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _presenceChip(p),
+                                  _activeBadge(cur),
+                                ],
+                              ),
                               onTap: () => _switch(p),
                             ),
                           );
