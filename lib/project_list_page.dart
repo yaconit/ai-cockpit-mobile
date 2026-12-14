@@ -197,7 +197,8 @@ class ProjectListPageState extends State<ProjectListPage> {
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  _presenceSwitch(p),
+                                  // 激活项目必然在线，不显在线/离线开关。
+                                  if (!cur) _presenceSwitch(p),
                                   _activeBadge(cur),
                                 ],
                               ),
