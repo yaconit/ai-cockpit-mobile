@@ -9,11 +9,13 @@ import 'theme_mode.dart';
 
 /// 设置页：扫码绑定 / 隧道管理 / 语音播报静音。连接相关动作走聊天页（连接层）上下文。
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key, required this.chat, this.onOpenProjects});
+  const SettingsPage({super.key, required this.chat, this.onOpenProjects, this.onSessionsChanged});
   // 提供常驻聊天页 state（连接层）。null = 尚未就绪。
   final DevicePageState? Function() chat;
   // 打开项目列表页（项目从底部 tab 移到设置，点击 push 打开）。
   final VoidCallback? onOpenProjects;
+  // 切换「全部项目」后刷新会话列表。
+  final VoidCallback? onSessionsChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +31,7 @@ class SettingsPage extends StatelessWidget {
           _tile(context, Icons.qr_code_scanner, '扫码绑定', '扫描配网码连接网关', () => chat()?.openScan()),
           if (onOpenProjects != null)
             _ProjectTile(onOpenProjects: onOpenProjects!, chat: chat),
+          _AllProjectsTile(onSessionsChanged: onSessionsChanged),
           _tile(context, Icons.hub_outlined, '隧道管理', '查看/重连外网隧道', () => chat()?.openTunnel()),
           _MutedTile(chat: chat),
           const _SimTile(),
@@ -187,6 +190,52 @@ class _ProjectTileState extends State<_ProjectTile> {
         ],
       ),
       onTap: () { widget.onOpenProjects(); _load(); },
+    );
+  }
+}
+
+// 全部项目开关：开=会话列表列出所有项目的会话（持久化 sp，会话页读取）。
+class _AllProjectsTile extends StatefulWidget {
+  const _AllProjectsTile({this.onSessionsChanged});
+  final VoidCallback? onSessionsChanged;
+  @override
+  State<_AllProjectsTile> createState() => _AllProjectsTileState();
+}
+
+class _AllProjectsTileState extends State<_AllProjectsTile> {
+  bool _all = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final sp = await SharedPreferences.getInstance();
+    if (mounted) setState(() => _all = sp.getBool('session_all_projects') ?? false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = Theme.of(context).colorScheme.onSurface;
+    return ListTile(
+      leading: const Icon(Icons.apps_outlined, color: kSeed),
+      title: Text('全部项目', style: TextStyle(fontSize: 15, color: fg)),
+      subtitle: Text('开启后会话列表显示所有项目的会话', style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
+      trailing: Transform.scale(
+        scale: 0.8,
+        child: Switch(
+          value: _all,
+          activeColor: kSeed,
+          onChanged: (on) async {
+            setState(() => _all = on);
+            final sp = await SharedPreferences.getInstance();
+            await sp.setBool('session_all_projects', on);
+            widget.onSessionsChanged?.call();
+          },
+        ),
+      ),
     );
   }
 }

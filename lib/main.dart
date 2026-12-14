@@ -345,11 +345,6 @@ class DevicePageState extends State<DevicePage>
       }
       if (mounted) setState(() => _agent = a);
       _applyOutputRate(a);
-      // 拉当前激活项目名（标题员工名后展示）。
-      try {
-        final pn = await api.currentProjectName();
-        if (mounted) setState(() => _currentProject = pn);
-      } catch (_) {}
       if (a != null) await _loadHistory(api, force: forceHistory, replace: replace, sessionId: _openSessionId);
       // 重连后 core 端 cur_session 随新连接重置，重新上报当前会话 key（非主会话不丢订阅）。
       if (_subKey.isNotEmpty) _client?.subscribeSession(_subKey);
@@ -587,8 +582,6 @@ class DevicePageState extends State<DevicePage>
 
   // 当前打开会话的 sessionId（非主会话拉历史用）与订阅 key（去重用）。
   String _openSessionId = '';
-  // 当前激活项目名（聊天标题员工名后展示）。
-  String _currentProject = '';
   // 当前打开会话所属员工 id（切员工瞬间 _agent 还是旧的，缓存 key 靠它）。
   String _openAgentId = '';
   // 会话历史原始 rows 内存缓存（key=sessionId 或 agent:<id>）：切回同一会话时秒开 + 增量拉取。
@@ -709,7 +702,7 @@ class DevicePageState extends State<DevicePage>
                 onPressed: () => widget.onBack?.call())
             : null,
         title: online
-            ? buildAgentTitleCard(context, _agent, () {}, (a) => _agentAvatar(a, 32), statusText: _titleStatus().$1, statusColor: _titleStatus().$2, badge: _sessionBadge, projectName: _currentProject)
+            ? buildAgentTitleCard(context, _agent, () {}, (a) => _agentAvatar(a, 32), statusText: _titleStatus().$1, statusColor: _titleStatus().$2, badge: _sessionBadge)
             : const Text('AI驾驶舱 移动端', style: TextStyle(fontWeight: FontWeight.w600)),
         actions: [
           if (online) IconButton(

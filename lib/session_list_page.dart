@@ -36,12 +36,22 @@ class SessionListPageState extends State<SessionListPage> {
   // 会话搜索：按员工名称/职位（群按群名）过滤。
   bool _searching = false;
   final TextEditingController _q = TextEditingController();
+  // 全部项目模式：开=列出所有项目会话（core all=1），每行显所属项目名。持久化 sp。
+  bool _allProjects = false;
+  // 当前激活项目名（标题区显示，告诉用户当前看的是哪个项目）。
+  String _currentProject = '';
 
   @override
   void initState() {
     super.initState();
     _loadReadAt();
+    _loadAllFlag();
     _load();
+  }
+
+  Future<void> _loadAllFlag() async {
+    final sp = await SharedPreferences.getInstance();
+    if (mounted) setState(() => _allProjects = sp.getBool('session_all_projects') ?? false);
   }
 
   @override
@@ -66,6 +76,9 @@ class SessionListPageState extends State<SessionListPage> {
 
   Future<void> _doLoad() async {
     final t0 = DateTime.now().millisecondsSinceEpoch;
+    // 每次加载重读全部项目开关（设置页可改）。
+    final sp0 = await SharedPreferences.getInstance();
+    _allProjects = sp0.getBool('session_all_projects') ?? false;
     final api = await resolveListApi(widget.host);
     debugPrint('[LIST] resolveListApi +${DateTime.now().millisecondsSinceEpoch - t0}ms configured=${api?.configured}');
     if (api == null || !api.configured) {
@@ -78,10 +91,15 @@ class SessionListPageState extends State<SessionListPage> {
       final t1 = DateTime.now().millisecondsSinceEpoch;
       final agents = await api.listAgents();
       final tA = DateTime.now().millisecondsSinceEpoch;
-      final sessions = await api.listRecentSessions(limit: 50);
+      final sessions = await api.listRecentSessions(limit: 50, all: _allProjects);
       final tS = DateTime.now().millisecondsSinceEpoch;
       final groups = await api.listGroups();
       final tG = DateTime.now().millisecondsSinceEpoch;
+      // 当前激活项目名（标题区显示）。
+      try {
+        final pn = await api.currentProjectName();
+        if (mounted) _currentProject = pn;
+      } catch (_) {}
       debugPrint('[LIST] agents=${tA - t1}ms sessions=${tS - tA}ms groups=${tG - tS}ms total +${tG - t0}ms');
       _groupById = {for (final g in groups) g.id: g};
       // 按载体去重：agent 按 agentId、group 按 groupId，只留最近一条（已 updated_at 倒序，留首个）。
@@ -181,7 +199,22 @@ class SessionListPageState extends State<SessionListPage> {
                 ),
                 onChanged: (_) => setState(() {}),
               )
-            : const Text('会话', style: TextStyle(fontWeight: FontWeight.w600)),
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('会话', style: TextStyle(fontWeight: FontWeight.w600)),
+                  if (_currentProject.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        _allProjects ? '全部项目' : '· $_currentProject',
+                        style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13, color: Colors.grey.shade500),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
         actions: [
           IconButton(
             onPressed: () => setState(() {
@@ -222,6 +255,7 @@ class SessionListPageState extends State<SessionListPage> {
                               avatar: buildAgentAvatar(AgentInfo(id: g.id, name: g.name, avatar: g.avatar), 40, kSeed, resolveAvatarUrl(g.avatar, _host, _port)),
                               title: name,
                               subtitle: '群聊',
+                              project: _allProjects ? s.projectName : '',
                               status: s.status,
                               unread: s.updatedAt > (_readAt[key] ?? s.updatedAt),
                               onTap: () { _markRead(key, s.updatedAt); widget.onOpenGroup?.call(g); },
@@ -239,6 +273,7 @@ class SessionListPageState extends State<SessionListPage> {
                               title: a.name.isEmpty ? a.id : a.name,
                               subtitle: a.roleName,
                               kind: label,
+                              project: _allProjects ? s.projectName : '',
                               status: s.status,
                               unread: s.updatedAt > (_readAt[key] ?? s.updatedAt),
                               onTap: () { _markRead(key, s.updatedAt); widget.onOpenSession?.call(s); },
@@ -252,6 +287,7 @@ class SessionListPageState extends State<SessionListPage> {
                             avatar: buildAgentAvatar(a, 40, kSeed, resolveAvatarUrl(a.avatar, _host, _port)),
                             title: a.name.isEmpty ? a.id : a.name,
                             subtitle: a.roleName,
+                            project: _allProjects ? s.projectName : '',
                             status: a.status,
                             unread: !isActive && s.updatedAt > (_readAt[key] ?? s.updatedAt),
                             onTap: () { _markRead(key, s.updatedAt); widget.onOpenAgent?.call(a); },
@@ -264,7 +300,9 @@ class SessionListPageState extends State<SessionListPage> {
   }
 
   // 会话行（群/单聊共用一套）：头像 + 标题 + 副标题 + 状态徽标。群补副标题保证与单聊行垂直对齐一致。
-  Widget _row(ThemePalette pal, {required Widget avatar, required String title, required String subtitle, String kind = '', required String status, required bool unread, required VoidCallback onTap}) {
+  // project 非空（全部项目模式）：副标题前缀项目名区分会话来源。
+  Widget _row(ThemePalette pal, {required Widget avatar, required String title, required String subtitle, String kind = '', String project = '', required String status, required bool unread, required VoidCallback onTap}) {
+    final sub = project.isNotEmpty ? (subtitle.isEmpty ? project : '$project · $subtitle') : subtitle;
     return Container(
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: pal.divider))),
       child: ListTile(
@@ -295,8 +333,8 @@ class SessionListPageState extends State<SessionListPage> {
               ),
           ],
         ),
-        subtitle: subtitle.isNotEmpty
-            ? Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500))
+        subtitle: sub.isNotEmpty
+            ? Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500))
             : null,
         trailing: _statusBadge(status),
         onTap: onTap,

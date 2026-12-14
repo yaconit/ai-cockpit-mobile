@@ -134,8 +134,9 @@ class AgentApi {
 
   /// 当前激活项目下最近聊过的会话（仅 agent 会话，updated_at 倒序）：
   /// GET /device/sessions/recent?id=&token=&limit=20
-  Future<List<RecentSession>> listRecentSessions({int limit = 20}) async {
-    final v = await _call('GET', '/device/sessions/recent', extraQ: '&limit=$limit');
+  Future<List<RecentSession>> listRecentSessions({int limit = 20, bool all = false}) async {
+    final q = '&limit=$limit' + (all ? '&all=1' : '');
+    final v = await _call('GET', '/device/sessions/recent', extraQ: q);
     final list = v['sessions'];
     if (list is! List) return const [];
     return list.whereType<Map<String, dynamic>>().map(RecentSession.fromJson).toList();
@@ -268,6 +269,7 @@ class RecentSession {
     this.updatedAt = 0,
     this.sessionType = 'agent',
     this.status = '',
+    this.projectName = '',
   });
 
   final String agentId;
@@ -278,6 +280,7 @@ class RecentSession {
   final int updatedAt;
   final String sessionType; // agent | group | task | cron
   final String status; // 运行态 running/idle（后端返回）
+  final String projectName; // 所属项目名（全部项目模式下区分会话来源）
 
   bool get isGroup => sessionType == 'group';
   bool get isTask => sessionType == 'task';
@@ -295,6 +298,7 @@ class RecentSession {
       updatedAt: (v['updatedAt'] as num?)?.toInt() ?? 0,
       sessionType: (v['sessionType'] ?? 'agent').toString(),
       status: (v['status'] ?? '').toString(),
+      projectName: (v['projectName'] ?? '').toString(),
     );
   }
 }

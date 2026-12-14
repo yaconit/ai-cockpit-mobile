@@ -142,6 +142,7 @@ class _HomeShellState extends State<HomeShell> {
           ),
           SettingsPage(
             chat: () => _chatKey.currentState,
+            onSessionsChanged: () => _sessionKey.currentState?.refresh(),
             onOpenProjects: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => ProjectListPage(
                 host: () => _chatKey.currentState,
