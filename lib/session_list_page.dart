@@ -133,7 +133,11 @@ class SessionListPageState extends State<SessionListPage> {
   // 未读 = 当前 updatedAt > 存储值（会话有新动静且未点开）。首次见到某会话只存基线不标未读。
   Map<String, int> _readAt = const {};
 
-  String _skey(RecentSession s) => s.isGroup ? 'g:${s.groupId}' : (s.isManaged ? 's:${s.sessionId}' : 'a:${s.agentId}');
+  String _skey(RecentSession s) => s.isGroup
+      ? 'g:${s.groupId}'
+      : (s.isManaged || _allProjects
+          ? 's:${s.sessionId}' // 全部项目模式：同一员工在不同项目各有 main 会话（sessionId 不同），不能按 agentId 折叠。
+          : 'a:${s.agentId}');
 
   Future<void> _loadReadAt() async {
     final sp = await SharedPreferences.getInstance();
