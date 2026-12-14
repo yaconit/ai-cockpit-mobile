@@ -210,6 +210,15 @@ class AgentApi {
     await _call('POST', '/device/project/switch', body: {'projectId': projectId});
   }
 
+  /// 当前激活项目名（listProjects 里 status==active 那项）；无则空串。
+  Future<String> currentProjectName() async {
+    final list = await listProjects();
+    for (final p in list) {
+      if (p.status.trim().toLowerCase() == 'active') return p.name;
+    }
+    return '';
+  }
+
   /// 当前激活项目的任务列表：GET /device/tasks?id=&token=
   /// 返回 {ok, tasks:[{id, summary, status, activeStep, engineState, startedAt, updatedAt}]}。
   Future<List<TaskInfo>> listTasks() async {

@@ -55,30 +55,26 @@ class TaskListPageState extends State<TaskListPage> {
     }
   }
 
-  // 任务状态徽标（全中文）：in-progress→进行中(绿) / completed→已完成(灰) / failed→异常(红) / paused→已暂停(橙)。
-  Widget _statusBadge(String status) {
-    final s = status.trim().toLowerCase();
+  // 任务状态徽标（全中文）：status=completed→已完成；否则看 engineState：running→运行中 / paused→暂停中 / stopped→已停止。
+  // （status 多为 in-progress 不区分运行/暂停，运行态靠 engineState）。
+  Widget _statusBadge(TaskInfo t) {
+    final st = t.status.trim().toLowerCase();
+    final eng = t.engineState.trim().toLowerCase();
     Color c;
     String label;
-    switch (s) {
-      case 'in-progress':
-      case 'running':
-      case 'active':
-        c = kSeed; label = '进行中'; break;
-      case 'completed':
-      case 'done':
-      case 'archived':
-        c = Colors.grey; label = '已完成'; break;
-      case 'failed':
-      case 'error':
-        c = Colors.redAccent; label = '异常'; break;
-      case 'paused':
-      case 'stopped':
-        c = Colors.orange; label = '已暂停'; break;
-      case 'pending':
-        c = Colors.grey; label = '待执行'; break;
-      default:
-        c = Colors.grey; label = status.isEmpty ? '未知' : _zhFallback(status); break;
+    if (st == 'completed' || st == 'done' || st == 'archived') {
+      c = Colors.grey; label = '已完成';
+    } else if (st == 'failed' || st == 'error') {
+      c = Colors.redAccent; label = '异常';
+    } else {
+      switch (eng) {
+        case 'running': c = kSeed; label = '运行中'; break;
+        case 'paused': c = Colors.orange; label = '暂停中'; break;
+        case 'stopped': c = Colors.grey; label = '已停止'; break;
+        default:
+          if (st == 'in-progress' || st == 'active') { c = kSeed; label = '运行中'; }
+          else { c = Colors.grey; label = _zhFallback(st.isEmpty ? eng : st); }
+      }
     }
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -142,7 +138,7 @@ class TaskListPageState extends State<TaskListPage> {
                               subtitle: Text(t.activeStep.isEmpty ? '' : '当前：${t.activeStep}',
                                   maxLines: 1, overflow: TextOverflow.ellipsis,
                                   style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
-                              trailing: _statusBadge(t.status),
+                              trailing: _statusBadge(t),
                               onTap: () => Navigator.of(context).push(MaterialPageRoute(
                                 builder: (_) => TaskDetailPage(task: t, host: widget.host),
                               )),

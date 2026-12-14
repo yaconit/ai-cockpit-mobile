@@ -28,7 +28,7 @@ class SettingsPage extends StatelessWidget {
         children: [
           _tile(context, Icons.qr_code_scanner, '扫码绑定', '扫描配网码连接网关', () => chat()?.openScan()),
           if (onOpenProjects != null)
-            _tile(context, Icons.folder_outlined, '项目', '查看/切换当前项目', onOpenProjects!),
+            _ProjectTile(onOpenProjects: onOpenProjects!, chat: chat),
           _tile(context, Icons.hub_outlined, '隧道管理', '查看/重连外网隧道', () => chat()?.openTunnel()),
           _MutedTile(chat: chat),
           const _SimTile(),
@@ -136,6 +136,57 @@ class _SimTileState extends State<_SimTile> {
           await sp.setInt(_spKey, picked);
         }
       },
+    );
+  }
+}
+
+// 项目入口：右侧箭头左侧展示当前激活项目名（否则不知道当前是哪个项目）。
+class _ProjectTile extends StatefulWidget {
+  const _ProjectTile({required this.onOpenProjects, required this.chat});
+  final VoidCallback onOpenProjects;
+  final DevicePageState? Function() chat;
+  @override
+  State<_ProjectTile> createState() => _ProjectTileState();
+}
+
+class _ProjectTileState extends State<_ProjectTile> {
+  String _cur = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final st = widget.chat();
+    if (st == null) return;
+    try {
+      final name = await st.currentProjectName();
+      if (mounted) setState(() => _cur = name);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = Theme.of(context).colorScheme.onSurface;
+    return ListTile(
+      leading: const Icon(Icons.folder_outlined, color: kSeed),
+      title: Text('项目', style: TextStyle(fontSize: 15, color: fg)),
+      subtitle: Text('查看/切换当前项目', style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_cur.isNotEmpty)
+            Flexible(
+              child: Text(_cur, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+            ),
+          const SizedBox(width: 4),
+          const Icon(Icons.chevron_right, color: Colors.grey),
+        ],
+      ),
+      onTap: () { widget.onOpenProjects(); _load(); },
     );
   }
 }

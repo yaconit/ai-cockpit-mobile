@@ -18,6 +18,7 @@ class TaskDetailPage extends StatefulWidget {
 
 class _TaskDetailPageState extends State<TaskDetailPage> {
   List<StepInfo> _steps = const [];
+  Map<String, String> _agentName = const {}; // 员工 id → 中文名（agentName 存的是英文 id）。
   bool _loading = true;
   String _err = '';
 
@@ -34,6 +35,13 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
       return;
     }
     try {
+      // 员工 id→中文名映射（步骤 agentName 存英文 id，需映射）。
+      try {
+        final agents = await api.listAgents();
+        final m = <String, String>{};
+        for (final a in agents) { if (a.id.isNotEmpty) m[a.id] = a.name.isNotEmpty ? a.name : a.id; }
+        if (mounted) _agentName = m;
+      } catch (_) {}
       final list = await api.taskSteps(widget.task.id);
       if (mounted) setState(() { _steps = list; _loading = false; _err = ''; });
     } catch (e) {
@@ -104,16 +112,10 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
                             ),
                             title: Text(st.title.isEmpty ? '步骤 ${st.stepIndex}' : st.title,
                                 style: TextStyle(fontSize: 14, color: pal.text)),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (st.agentName.isNotEmpty)
-                                  Text('执行：${st.agentName}', style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
-                                if (st.result.isNotEmpty)
-                                  Text(st.result, maxLines: 2, overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
-                              ],
-                            ),
+                            subtitle: st.agentName.isNotEmpty
+                                ? Text('执行：${_agentName[st.agentName] ?? st.agentName}',
+                                    style: TextStyle(fontSize: 12, color: Colors.grey.shade500))
+                                : null,
                             trailing: Text(label, style: TextStyle(fontSize: 12, color: c)),
                           );
                         },

@@ -196,7 +196,7 @@ const Color _seedConst = Color(0xFF4F46E5);
 
 // AppBar 员工卡片：online 即渲染。_agent==null 时显占位（默认头像 + 未选择文案），
 // 点击走选员工入口（避免未绑 route 时无卡片→无入口选员工的死锁）。
-Widget buildAgentTitleCard(BuildContext context, AgentInfo? agent, VoidCallback onTap, Widget Function(AgentInfo) avatarBuilder, {String statusText = '', Color statusColor = Colors.white, String badge = ''}) {
+Widget buildAgentTitleCard(BuildContext context, AgentInfo? agent, VoidCallback onTap, Widget Function(AgentInfo) avatarBuilder, {String statusText = '', Color statusColor = Colors.white, String badge = '', String projectName = ''}) {
   final onSurf = Theme.of(context).colorScheme.onSurface;
   return InkWell(
     onTap: onTap,
@@ -239,6 +239,16 @@ Widget buildAgentTitleCard(BuildContext context, AgentInfo? agent, VoidCallback 
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    if (agent != null && projectName.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          '· $projectName',
+                          style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13, color: onSurf.withValues(alpha: 0.6)),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                     if (agent != null && statusText.isNotEmpty) ...[
                       const SizedBox(width: 6),
                       Container(width: 8, height: 8, decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle)),
