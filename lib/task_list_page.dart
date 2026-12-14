@@ -86,28 +86,32 @@ class TaskListPageState extends State<TaskListPage> {
     );
   }
 
-  // 副标题：已完成→创建+完成时间（core Task 无 completedAt，用 updatedAt 作完成时间）；
-  // 运行中→当前第几步（activeStep 0 基 step_index，-1=无活动步不显）。
+  // 副标题：开始时间 - 结束时间。
+  // 开始：startedAt；无开始则用 createdAt。结束：completedAt（真结束才有）；无结束则不显结束。
   String _subtitle(TaskInfo t) {
-    final st = t.status.trim().toLowerCase();
-    final eng = t.engineState.trim().toLowerCase();
-    final done = st == 'completed' || st == 'done' || st == 'archived' || eng == 'completed';
-    if (done) {
-      final c = _date(t.createdAt), f = _date(t.completedAt.isNotEmpty ? t.completedAt : t.updatedAt);
-      if (c.isEmpty && f.isEmpty) return '';
-      if (c.isEmpty) return '完成于 $f';
-      if (f.isEmpty) return '创建于 $c';
-      return '创建 $c · 完成 $f';
-    }
-    if (t.activeStep >= 0) return '当前第 ${t.activeStep + 1} 步';
-    return '';
+    final start = _date(t.startedAt.isNotEmpty ? t.startedAt : t.createdAt);
+    final end = _date(t.completedAt);
+    if (start.isEmpty) return end.isEmpty ? '' : '结束 $end';
+    if (end.isEmpty) return start;
+    return '$start - $end';
   }
 
-  // SQLite datetime UTC 串取日期部分（YYYY-MM-DD）。
+  // 时间串→本地时间（YYYY-MM-DD HH:MM，不带 T）。
+  // core 下发为 UTC（datetime('now')/ISO，无时区后缀按 UTC 解），转本地后取到分钟。
   String _date(String raw) {
     final s = raw.trim();
     if (s.isEmpty) return '';
-    return s.split(' ').first;
+    var str = s;
+    // 无时区后缀的 UTC 串补 Z，让 DateTime.parse 按 UTC 解。
+    if (!str.contains('+') && !str.endsWith('Z')) {
+      str = str.replaceFirst(' ', 'T') + 'Z';
+    }
+    final dt = DateTime.tryParse(str);
+    if (dt == null) return s.split(' ').first;
+    final l = dt.toLocal();
+    final y = l.year, mo = l.month.toString().padLeft(2, '0'), d = l.day.toString().padLeft(2, '0');
+    final hh = l.hour.toString().padLeft(2, '0'), mm = l.minute.toString().padLeft(2, '0');
+    return '$y-$mo-$d $hh:$mm';
   }
 
   // 未识别状态兼中文兑底（不直显英文）。
