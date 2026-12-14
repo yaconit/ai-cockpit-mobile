@@ -28,6 +28,9 @@ class AgentListPageState extends State<AgentListPage> {
   String _err = '';
   String _host = '';
   int _port = 31003;
+  // 员工搜索：按名称/职位过滤。
+  bool _searching = false;
+  final TextEditingController _q = TextEditingController();
 
   @override
   void initState() {
@@ -37,6 +40,7 @@ class AgentListPageState extends State<AgentListPage> {
 
   @override
   void dispose() {
+    _q.dispose();
     super.dispose();
   }
 
@@ -82,6 +86,14 @@ class AgentListPageState extends State<AgentListPage> {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DevicePage()));
   }
 
+  // 搜索过滤：按查询词过滤员工（名称/职位，大小写不敏感）。
+  List<AgentInfo> _filtered() {
+    final kw = _q.text.trim().toLowerCase();
+    if (kw.isEmpty) return _agents;
+    return _agents.where((a) =>
+        a.name.toLowerCase().contains(kw) || a.roleName.toLowerCase().contains(kw)).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -89,8 +101,26 @@ class AgentListPageState extends State<AgentListPage> {
         backgroundColor: Theme.of(context).colorScheme.surface,
         foregroundColor: Theme.of(context).colorScheme.onSurface,
         elevation: 0,
-        title: const Text('员工', style: TextStyle(fontWeight: FontWeight.w600)),
+        title: _searching
+            ? TextField(
+                controller: _q,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: '搜索员工名称/职位',
+                  border: InputBorder.none,
+                ),
+                onChanged: (_) => setState(() {}),
+              )
+            : const Text('员工', style: TextStyle(fontWeight: FontWeight.w600)),
         actions: [
+          IconButton(
+            onPressed: () => setState(() {
+              _searching = !_searching;
+              if (!_searching) _q.clear();
+            }),
+            icon: Icon(_searching ? Icons.close : Icons.search),
+            tooltip: _searching ? '关闭搜索' : '搜索',
+          ),
           IconButton(onPressed: _load, icon: const Icon(Icons.refresh), tooltip: '刷新'),
         ],
       ),
@@ -102,7 +132,7 @@ class AgentListPageState extends State<AgentListPage> {
                   color: kSeed,
                   onRefresh: _load,
                   child: AgentPicker(
-                    agents: _agents,
+                    agents: _filtered(),
                     currentId: null,
                     seed: kSeed,
                     avatarBuilder: _avatar,
