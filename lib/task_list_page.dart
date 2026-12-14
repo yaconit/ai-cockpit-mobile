@@ -86,6 +86,30 @@ class TaskListPageState extends State<TaskListPage> {
     );
   }
 
+  // 副标题：已完成→创建+完成时间（core Task 无 completedAt，用 updatedAt 作完成时间）；
+  // 运行中→当前第几步（activeStep 0 基 step_index，-1=无活动步不显）。
+  String _subtitle(TaskInfo t) {
+    final st = t.status.trim().toLowerCase();
+    final eng = t.engineState.trim().toLowerCase();
+    final done = st == 'completed' || st == 'done' || st == 'archived' || eng == 'completed';
+    if (done) {
+      final c = _date(t.createdAt), f = _date(t.completedAt.isNotEmpty ? t.completedAt : t.updatedAt);
+      if (c.isEmpty && f.isEmpty) return '';
+      if (c.isEmpty) return '完成于 $f';
+      if (f.isEmpty) return '创建于 $c';
+      return '创建 $c · 完成 $f';
+    }
+    if (t.activeStep >= 0) return '当前第 ${t.activeStep + 1} 步';
+    return '';
+  }
+
+  // SQLite datetime UTC 串取日期部分（YYYY-MM-DD）。
+  String _date(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) return '';
+    return s.split(' ').first;
+  }
+
   // 未识别状态兼中文兑底（不直显英文）。
   String _zhFallback(String s) {
     const map = {
@@ -135,7 +159,7 @@ class TaskListPageState extends State<TaskListPage> {
                               ),
                               title: Text(t.summary.isEmpty ? '任务 #${t.id}' : t.summary,
                                   maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text)),
-                              subtitle: Text(t.activeStep.isEmpty ? '' : '当前：${t.activeStep}',
+                              subtitle: Text(_subtitle(t),
                                   maxLines: 1, overflow: TextOverflow.ellipsis,
                                   style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
                               trailing: _statusBadge(t),

@@ -363,32 +363,35 @@ class TaskInfo {
     required this.id,
     this.summary = '',
     this.status = '',
-    this.activeStep = '',
+    this.activeStep = 0,
     this.engineState = '',
     this.startedAt = '',
     this.updatedAt = '',
     this.createdAt = '',
+    this.completedAt = '',
   });
 
   final int id;
   final String summary;
   final String status;
-  final String activeStep;
+  final int activeStep; // step_index（0 基）；-1=无活动步（已归档/完成）。
   final String engineState;
   final String startedAt;
   final String updatedAt;
   final String createdAt;
+  final String completedAt;
 
   static TaskInfo fromJson(Map<String, dynamic> v) {
     return TaskInfo(
       id: (v['id'] as num?)?.toInt() ?? 0,
       summary: (v['summary'] ?? '').toString(),
       status: (v['status'] ?? '').toString(),
-      activeStep: (v['activeStep'] ?? '').toString(),
+      activeStep: (v['activeStep'] as num?)?.toInt() ?? 0,
       engineState: (v['engineState'] ?? '').toString(),
       startedAt: (v['startedAt'] ?? '').toString(),
       updatedAt: (v['updatedAt'] ?? '').toString(),
       createdAt: (v['createdAt'] ?? '').toString(),
+      completedAt: (v['completedAt'] ?? '').toString(),
     );
   }
 }

@@ -334,15 +334,18 @@ class ChatBubble extends StatelessWidget {
     if (imgExt.contains(ext)) {
       return Padding(
         padding: const EdgeInsets.only(top: 6),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 240, maxHeight: 300),
-            child: Image.network(url, fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => Container(
-                  width: 200, height: 120, color: Colors.grey.shade200,
-                  child: const Icon(Icons.broken_image_outlined, color: Colors.grey),
-                )),
+        child: GestureDetector(
+          onTap: () => showImagePreview(context, url: url),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 240, maxHeight: 300),
+              child: Image.network(url, fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => Container(
+                    width: 200, height: 120, color: Colors.grey.shade200,
+                    child: const Icon(Icons.broken_image_outlined, color: Colors.grey),
+                  )),
+            ),
           ),
         ),
       );
