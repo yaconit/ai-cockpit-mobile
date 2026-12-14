@@ -33,6 +33,9 @@ class SessionListPageState extends State<SessionListPage> {
   String _err = '';
   String _host = '';
   int _port = 31003;
+  // 会话搜索：按员工名称/职位（群按群名）过滤。
+  bool _searching = false;
+  final TextEditingController _q = TextEditingController();
 
   @override
   void initState() {
@@ -43,6 +46,7 @@ class SessionListPageState extends State<SessionListPage> {
 
   @override
   void dispose() {
+    _q.dispose();
     super.dispose();
   }
 
@@ -145,6 +149,20 @@ class SessionListPageState extends State<SessionListPage> {
     return s.title.trim().isEmpty ? '群聊' : s.title.trim();
   }
 
+  // 搜索过滤：按查询词过滤会话（agent 按名称/职位，群按群名，大小写不敏感）。
+  List<RecentSession> _filtered() {
+    final kw = _q.text.trim().toLowerCase();
+    if (kw.isEmpty) return _sessions;
+    return _sessions.where((s) {
+      if (s.isGroup) {
+        return _groupName(s).toLowerCase().contains(kw);
+      }
+      final a = _findAgent(s.agentId);
+      if (a == null) return false;
+      return a.name.toLowerCase().contains(kw) || a.roleName.toLowerCase().contains(kw);
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     final pal = ThemePalette.of(context);
@@ -153,8 +171,26 @@ class SessionListPageState extends State<SessionListPage> {
         backgroundColor: Theme.of(context).colorScheme.surface,
         foregroundColor: Theme.of(context).colorScheme.onSurface,
         elevation: 0,
-        title: const Text('会话', style: TextStyle(fontWeight: FontWeight.w600)),
+        title: _searching
+            ? TextField(
+                controller: _q,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: '搜索员工名称/职位',
+                  border: InputBorder.none,
+                ),
+                onChanged: (_) => setState(() {}),
+              )
+            : const Text('会话', style: TextStyle(fontWeight: FontWeight.w600)),
         actions: [
+          IconButton(
+            onPressed: () => setState(() {
+              _searching = !_searching;
+              if (!_searching) _q.clear();
+            }),
+            icon: Icon(_searching ? Icons.close : Icons.search),
+            tooltip: _searching ? '关闭搜索' : '搜索',
+          ),
           IconButton(onPressed: _load, icon: const Icon(Icons.refresh), tooltip: '刷新'),
         ],
       ),
@@ -164,14 +200,19 @@ class SessionListPageState extends State<SessionListPage> {
               ? Center(child: Text(_err, style: TextStyle(color: Colors.grey.shade500)))
               : _sessions.isEmpty
                   ? Center(child: Text('暂无会话', style: TextStyle(color: Colors.grey.shade500)))
-                  : RefreshIndicator(
-                      color: kSeed,
-                      onRefresh: _load,
-                      child: ListView.builder(
-                        itemExtent: 64,
-                        itemCount: _sessions.length,
-                        itemBuilder: (_, i) {
-                          final s = _sessions[i];
+                  : Builder(builder: (context) {
+                      final list = _filtered();
+                      if (list.isEmpty) {
+                        return Center(child: Text('无匹配会话', style: TextStyle(color: Colors.grey.shade500)));
+                      }
+                      return RefreshIndicator(
+                        color: kSeed,
+                        onRefresh: _load,
+                        child: ListView.builder(
+                          itemExtent: 64,
+                          itemCount: list.length,
+                          itemBuilder: (_, i) {
+                            final s = list[i];
                           if (s.isGroup) {
                             final name = _groupName(s);
                             final g = GroupInfo(id: s.groupId.toString(), name: name);
@@ -216,8 +257,9 @@ class SessionListPageState extends State<SessionListPage> {
                             onTap: () { _markRead(key, s.updatedAt); widget.onOpenAgent?.call(a); },
                           );
                         },
-                      ),
-                    ),
+                        ),
+                      );
+                    }),
     );
   }
 
