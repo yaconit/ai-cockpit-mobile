@@ -347,7 +347,7 @@ class DevicePageState extends State<DevicePage>
       _applyOutputRate(a);
       if (a != null) await _loadHistory(api, force: forceHistory, replace: replace, sessionId: _openSessionId);
       // 重连后 core 端 cur_session 随新连接重置，重新上报当前会话 key（非主会话不丢订阅）。
-      if (_subKey.isNotEmpty) _client?.subscribeSession(_subKey);
+      if (_subKey.isNotEmpty) _client?.subscribeSession(_subKey, sessionId: _openSessionId);
     } catch (e) {
       debugPrint('[AGENT] currentAgent THROW $e');
     }
@@ -496,7 +496,7 @@ class DevicePageState extends State<DevicePage>
     _client?.currentAgentId = a.id;
     if (mounted) setState(() {});
     // 订阅会话（core 据 sessionKey 定位发消息落点与实时流转推）。
-    _client?.subscribeSession(sessionKey);
+    _client?.subscribeSession(sessionKey, sessionId: sessionId);
     await _bindAgent(api, a, sessionKey: sessionKey, sessionId: sessionId);
   }
 
