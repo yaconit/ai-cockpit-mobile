@@ -54,7 +54,11 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
       case 'skipped': return (Colors.grey, '已跳过');
       case 'paused': return (Colors.orange, '已暂停');
       case 'pending': return (Colors.grey.shade400, '待执行');
-      default: return (Colors.grey, status.isEmpty ? '待执行' : status);
+      case 'cancelled':
+      case 'canceled': return (Colors.grey, '已取消');
+      case 'waiting': return (Colors.grey, '等待中');
+      case 'blocked': return (Colors.orange, '已阻塞');
+      default: return (Colors.grey, status.isEmpty ? '待执行' : '其他');
     }
   }
 

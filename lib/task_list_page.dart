@@ -41,13 +41,21 @@ class TaskListPageState extends State<TaskListPage> {
     }
     try {
       final list = await api.listTasks();
+      // 按创建时间逆序（createdAt = SQLite datetime UTC 串，字典序即时间序；空串排末）。
+      list.sort((a, b) {
+        final ca = a.createdAt.trim(), cb = b.createdAt.trim();
+        if (ca.isEmpty && cb.isEmpty) return b.id.compareTo(a.id);
+        if (ca.isEmpty) return 1;
+        if (cb.isEmpty) return -1;
+        return cb.compareTo(ca);
+      });
       if (mounted) setState(() { _tasks = list; _loading = false; _err = ''; });
     } catch (e) {
       if (mounted) setState(() { _loading = false; _err = '任务列表获取失败：$e'; });
     }
   }
 
-  // 任务状态徽标：in-progress→进行中(绿) / completed→已完成(灰) / 其余原样。
+  // 任务状态徽标（全中文）：in-progress→进行中(绿) / completed→已完成(灰) / failed→异常(红) / paused→已暂停(橙)。
   Widget _statusBadge(String status) {
     final s = status.trim().toLowerCase();
     Color c;
@@ -55,17 +63,22 @@ class TaskListPageState extends State<TaskListPage> {
     switch (s) {
       case 'in-progress':
       case 'running':
+      case 'active':
         c = kSeed; label = '进行中'; break;
       case 'completed':
       case 'done':
+      case 'archived':
         c = Colors.grey; label = '已完成'; break;
       case 'failed':
       case 'error':
         c = Colors.redAccent; label = '异常'; break;
       case 'paused':
+      case 'stopped':
         c = Colors.orange; label = '已暂停'; break;
+      case 'pending':
+        c = Colors.grey; label = '待执行'; break;
       default:
-        c = Colors.grey; label = status.isEmpty ? '未知' : status; break;
+        c = Colors.grey; label = status.isEmpty ? '未知' : _zhFallback(status); break;
     }
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -75,6 +88,15 @@ class TaskListPageState extends State<TaskListPage> {
         Text(label, style: TextStyle(fontSize: 12, color: c)),
       ],
     );
+  }
+
+  // 未识别状态兼中文兑底（不直显英文）。
+  String _zhFallback(String s) {
+    const map = {
+      'cancelled': '已取消', 'canceled': '已取消', 'closed': '已关闭',
+      'open': '未开始', 'waiting': '等待中', 'blocked': '已阻塞',
+    };
+    return map[s.trim().toLowerCase()] ?? '其他';
   }
 
   @override

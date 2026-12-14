@@ -358,6 +358,7 @@ class TaskInfo {
     this.engineState = '',
     this.startedAt = '',
     this.updatedAt = '',
+    this.createdAt = '',
   });
 
   final int id;
@@ -367,6 +368,7 @@ class TaskInfo {
   final String engineState;
   final String startedAt;
   final String updatedAt;
+  final String createdAt;
 
   static TaskInfo fromJson(Map<String, dynamic> v) {
     return TaskInfo(
@@ -377,6 +379,7 @@ class TaskInfo {
       engineState: (v['engineState'] ?? '').toString(),
       startedAt: (v['startedAt'] ?? '').toString(),
       updatedAt: (v['updatedAt'] ?? '').toString(),
+      createdAt: (v['createdAt'] ?? '').toString(),
     );
   }
 }
