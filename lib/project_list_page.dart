@@ -133,17 +133,15 @@ class ProjectListPageState extends State<ProjectListPage> {
     );
   }
 
-  // 在线/离线状态 chip：点击切换 presence（online↔offline）。不触发切项目（独立手势）。
-  Widget _presenceChip(ProjectInfo p) {
+  // 在线/离线 Switch 开关：开=在线，关=离线。切换调 presence 端点（不触发切项目）。
+  Widget _presenceSwitch(ProjectInfo p) {
     final offline = p.presence.trim().toLowerCase() == 'offline';
-    final c = offline ? Colors.grey : kSeed;
-    return GestureDetector(
-      onTap: () => _togglePresence(p),
-      child: Container(
-        margin: const EdgeInsets.only(right: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(6)),
-        child: Text(offline ? '离线' : '在线', style: TextStyle(fontSize: 12, color: c)),
+    return Transform.scale(
+      scale: 0.7,
+      child: Switch(
+        value: !offline,
+        activeColor: kSeed,
+        onChanged: (_) => _togglePresence(p),
       ),
     );
   }
@@ -199,7 +197,7 @@ class ProjectListPageState extends State<ProjectListPage> {
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  _presenceChip(p),
+                                  _presenceSwitch(p),
                                   _activeBadge(cur),
                                 ],
                               ),
