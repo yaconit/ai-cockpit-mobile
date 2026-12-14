@@ -45,13 +45,7 @@ class SessionListPageState extends State<SessionListPage> {
   void initState() {
     super.initState();
     _loadReadAt();
-    _loadAllFlag();
     _load();
-  }
-
-  Future<void> _loadAllFlag() async {
-    final sp = await SharedPreferences.getInstance();
-    if (mounted) setState(() => _allProjects = sp.getBool('session_all_projects') ?? false);
   }
 
   @override
@@ -76,9 +70,6 @@ class SessionListPageState extends State<SessionListPage> {
 
   Future<void> _doLoad() async {
     final t0 = DateTime.now().millisecondsSinceEpoch;
-    // 每次加载重读全部项目开关（设置页可改）。
-    final sp0 = await SharedPreferences.getInstance();
-    _allProjects = sp0.getBool('session_all_projects') ?? false;
     final api = await resolveListApi(widget.host);
     debugPrint('[LIST] resolveListApi +${DateTime.now().millisecondsSinceEpoch - t0}ms configured=${api?.configured}');
     if (api == null || !api.configured) {
@@ -91,6 +82,8 @@ class SessionListPageState extends State<SessionListPage> {
       final t1 = DateTime.now().millisecondsSinceEpoch;
       final agents = await api.listAgents();
       final tA = DateTime.now().millisecondsSinceEpoch;
+      // 先读「全部项目」开关真值（后端 system_meta，与 PC 同源），再按它拉会话。
+      try { _allProjects = await api.showAllProjects(); } catch (_) {}
       final sessions = await api.listRecentSessions(limit: 50, all: _allProjects);
       final tS = DateTime.now().millisecondsSinceEpoch;
       final groups = await api.listGroups();
@@ -300,9 +293,8 @@ class SessionListPageState extends State<SessionListPage> {
   }
 
   // 会话行（群/单聊共用一套）：头像 + 标题 + 副标题 + 状态徽标。群补副标题保证与单聊行垂直对齐一致。
-  // project 非空（全部项目模式）：副标题前缀项目名区分会话来源。
+  // project 非空（全部项目模式）：标题后加项目名徽标区分会话来源。
   Widget _row(ThemePalette pal, {required Widget avatar, required String title, required String subtitle, String kind = '', String project = '', required String status, required bool unread, required VoidCallback onTap}) {
-    final sub = project.isNotEmpty ? (subtitle.isEmpty ? project : '$project · $subtitle') : subtitle;
     return Container(
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: pal.divider))),
       child: ListTile(
@@ -331,10 +323,20 @@ class SessionListPageState extends State<SessionListPage> {
                 decoration: BoxDecoration(color: pal.chipBg, borderRadius: BorderRadius.circular(4)),
                 child: Text(kind, style: TextStyle(fontSize: 11, color: pal.text)),
               ),
+            if (project.isNotEmpty)
+              Flexible(
+                child: Container(
+                  margin: const EdgeInsets.only(left: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(color: kSeed.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(4)),
+                  child: Text(project, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, color: kSeed)),
+                ),
+              ),
           ],
         ),
-        subtitle: sub.isNotEmpty
-            ? Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500))
+        subtitle: subtitle.isNotEmpty
+            ? Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500))
             : null,
         trailing: _statusBadge(status),
         onTap: onTap,
