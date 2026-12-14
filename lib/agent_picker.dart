@@ -15,6 +15,8 @@ class AgentPicker extends StatefulWidget {
   // fullscreen=true：作为整页内容铺满（去掉弹框高度限制/底部键盘 padding/内部标题），
   // 点员工走 onSelect（不进 Navigator.pop）；false=原底部弹框行为（pop 选中项）。
   final bool fullscreen;
+  // showSearch=false：不渲染内置搜索框（外层页已有顶部搜索时避免重复）。
+  final bool showSearch;
   final void Function(AgentInfo)? onSelect;
   const AgentPicker({
     super.key,
@@ -23,6 +25,7 @@ class AgentPicker extends StatefulWidget {
     required this.seed,
     required this.avatarBuilder,
     this.fullscreen = false,
+    this.showSearch = true,
     this.onSelect,
   });
 
@@ -193,7 +196,9 @@ class _AgentPickerState extends State<AgentPicker> {
       }
     }
 
-    final searchField = Padding(
+    final searchField = !widget.showSearch
+        ? const SizedBox.shrink()
+        : Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: TextField(
         controller: _q,

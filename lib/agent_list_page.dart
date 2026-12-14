@@ -137,6 +137,7 @@ class AgentListPageState extends State<AgentListPage> {
                     seed: kSeed,
                     avatarBuilder: _avatar,
                     fullscreen: true,
+                    showSearch: false,
                     onSelect: _openChat,
                   ),
                 ),
