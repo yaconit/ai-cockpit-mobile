@@ -63,10 +63,11 @@ class _HomeShellState extends State<HomeShell> {
     ));
   }
 
-  void _openEmployee(AgentInfo a, {String badge = '', String sessionKey = '', String sessionId = ''}) {
+  void _openEmployee(AgentInfo a, {String badge = '', String sessionKey = '', String sessionId = '', String project = ''}) {
     final st = _chatKey.currentState;
     if (st != null) {
       st.setSessionBadge(badge);
+      st.setSessionProject(project);
       st.bindFromList(a, sessionKey: sessionKey, sessionId: sessionId);
       st.setChatActive(true);
     }
@@ -90,7 +91,7 @@ class _HomeShellState extends State<HomeShell> {
     final st = _chatKey.currentState;
     final a = st?.findAgentById(s.agentId) ?? AgentInfo(id: s.agentId, name: '', avatar: '');
     final badge = s.isCron ? '定时' : (s.isHeartbeat ? '心跳' : (s.isTask ? '任务' : ''));
-    _openEmployee(a, badge: badge, sessionKey: s.sessionKey, sessionId: s.sessionId);
+    _openEmployee(a, badge: badge, sessionKey: s.sessionKey, sessionId: s.sessionId, project: s.projectName);
   }
 
   void _openGroup(GroupInfo g) {

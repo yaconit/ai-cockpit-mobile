@@ -10,6 +10,7 @@ extension IotGroup on IotDeviceClient {
     if (_subscribedSessionKey == sessionKey && _subscribedSessionId == sessionId) return;
     _subscribedSessionKey = sessionKey;
     _subscribedSessionId = sessionId;
+    debugPrint('[SUB] key=$sessionKey sid=$sessionId');
     _send({'t': 'session_subscribe', 'sessionKey': sessionKey, 'sessionId': sessionId});
   }
 
