@@ -11,8 +11,9 @@ class NotifService {
 
   static const String _channelId = 'cockpit_agent_done';
 
-  // 通知点击回调：payload=agentId，由 HomeShell 注册，点通知直接打开该员工会话。
-  void Function(String agentId)? onOpenAgent;
+  // 通知点击回调：payload=agentId|sessionId|sessionKey（以 | 分隔，后两段可为空），
+  // 由 HomeShell 注册，点通知按 sessionId 精确打开对应会话（跨项目不串、历史完整）。
+  void Function(String payload)? onOpenAgent;
 
   Future<void> init() async {
     if (_ready) return;
@@ -35,7 +36,7 @@ class NotifService {
     _ready = true;
   }
 
-  Future<void> showDone(String title, String body, {String agentId = ''}) async {
+  Future<void> showDone(String title, String body, {String agentId = '', String sessionId = '', String sessionKey = '', String project = ''}) async {
     if (!_ready) await init();
     final android = AndroidNotificationDetails(
       _channelId,
@@ -49,7 +50,7 @@ class NotifService {
       title,
       body,
       NotificationDetails(android: android),
-      payload: agentId,
+      payload: [agentId, sessionId, sessionKey, project].join('|'),
     );
   }
 }

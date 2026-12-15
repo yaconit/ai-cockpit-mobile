@@ -311,7 +311,7 @@ class DevicePageState extends State<DevicePage>
       debugPrint('[NOTIF] run=$run last=$_lastRunStatus fg=$_foreground');
       if (_lastRunStatus == 'running' && run == 'idle' && !_foreground) {
         final name = _agent?.name ?? 'AI 员工';
-        NotifService.instance.showDone('$name 已完成', '回复已生成，点击查看', agentId: _agent?.id ?? '');
+        NotifService.instance.showDone('$name 已完成', '回复已生成，点击查看', agentId: _agent?.id ?? '', sessionId: _openSessionId, sessionKey: _subKey, project: _curProject);
       }
       _lastRunStatus = run;
     });

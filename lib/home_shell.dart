@@ -39,13 +39,21 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     // 点「完成」通知直接打开对应员工会话（payload=agentId）。
-    NotifService.instance.onOpenAgent = (agentId) {
-      if (!mounted || agentId.isEmpty) return;
+    NotifService.instance.onOpenAgent = (payload) {
+      if (!mounted || payload.isEmpty) return;
+      // payload = agentId|sessionId|sessionKey|project（后三段可为空）。
+      final parts = payload.split('|');
+      final agentId = parts.isNotEmpty ? parts[0] : '';
+      final sessionId = parts.length > 1 ? parts[1] : '';
+      final sessionKey = parts.length > 2 ? parts[2] : '';
+      final project = parts.length > 3 ? parts[3] : '';
+      if (agentId.isEmpty) return;
       final st = _chatKey.currentState;
       // 聊天页 _agents 可能未加载（通知来时未进过员工列表）：取不到就用 agentId 构造最小 AgentInfo，
       // bindFromList 只需 id，绑定后 currentAgent 会刷出真实名称。
       final a = st?.findAgentById(agentId) ?? AgentInfo(id: agentId, name: '', avatar: '');
-      _openEmployee(a);
+      // 带 sessionId 精确打开该会话（跨项目不串、历史完整）；无 sessionId 退回按员工打开。
+      _openEmployee(a, sessionKey: sessionKey, sessionId: sessionId, project: project);
     };
   }
 
