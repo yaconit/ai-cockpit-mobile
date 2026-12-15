@@ -85,9 +85,11 @@ extension MainPhoto on DevicePageState {
         final r = await cli.sendVideo(x.path);
         if (r != null) fail = r; else sent++;
       } else {
-        // 单张图片：进编辑页（裁剪/标注），取消则跳过该图；多张连选不逐个编辑（避免反复弹窗）。
+        // 单张图片：进编辑页（裁剪/标注），取消则跳过该图。
+        // 拍照（camera）本就单张，但 MIUI 拍照重建 Activity 走回捞可能返回多张，
+        // 故 camera 来源无论几张都进编辑页；仅相册多选不逐个编辑（避免反复弹窗）。
         Uint8List? bytes = await x.readAsBytes();
-        if (picked.length == 1) {
+        if (picked.length == 1 || src == _MediaPick.camera) {
           bytes = await ImageEditorPage.open(context, bytes);
           if (bytes == null) continue;
         }
