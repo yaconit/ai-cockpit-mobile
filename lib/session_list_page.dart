@@ -298,7 +298,7 @@ class SessionListPageState extends State<SessionListPage> {
                             title: a.name.isEmpty ? a.id : a.name,
                             subtitle: a.roleName,
                             project: _allProjects ? s.projectName : '',
-                            status: a.status,
+                            status: s.status.isNotEmpty ? s.status : a.status,
                             unread: !isActive && s.updatedAt > (_readAt[key] ?? s.updatedAt),
                             onTap: () { _markRead(key, s.updatedAt); widget.onOpenSession?.call(s); },
                           );
