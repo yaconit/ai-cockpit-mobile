@@ -48,7 +48,8 @@ extension MainPair on DevicePageState {
     final lanTarget = '$host:$port';
     _log('p2pForward lan=$lanTarget');
     // 先探直连（同局域网秒连；在外面超时/拒绝）。以 TCP 可达为准，不判网段，自愈。
-    if (host.isNotEmpty) {
+    // _forceTunnel=true（隧道页手动点连接）：跳过 LAN 探测，强制走隧道。
+    if (host.isNotEmpty && !_forceTunnel) {
       try {
         final sock = await Socket.connect(host, port, timeout: const Duration(milliseconds: 1500));
         await sock.close();

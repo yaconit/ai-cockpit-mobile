@@ -220,9 +220,15 @@ class DevicePageState extends State<DevicePage>
     );
     debugPrint('[TUNNEL] _openTunnel result=$r');
     if (r != null && r['action'] == 'connect' && mounted) {
+      // 隧道页手动点连接：强制走隧道（跳过 LAN 优先探测），连完复位。
+      _forceTunnel = true;
       await _connect();
+      _forceTunnel = false;
     }
   }
+
+  // 隧道页手动连接时置 true：_p2pForward 跳过 LAN 直连探测，强制起隧道。
+  bool _forceTunnel = false;
 
   bool _connecting = false;
   // 首帧加载态：_load（异步读 sp+Keystore）未跑完前 _hasPaired/_state 未定，不能按初始值渲染引导页。

@@ -17,6 +17,7 @@ class TunnelPairPage extends StatefulWidget {
 class _TunnelPairPageState extends State<TunnelPairPage> {
   bool _loading = true;
   bool _selfHostEnabled = false;
+  bool _tunnelUp = false;
 
   @override
   void initState() {
@@ -29,6 +30,7 @@ class _TunnelPairPageState extends State<TunnelPairPage> {
     if (!mounted) return;
     setState(() {
       _selfHostEnabled = url.isNotEmpty;
+      _tunnelUp = widget.session.p2p.isUp;
       _loading = false;
     });
   }
@@ -55,11 +57,11 @@ class _TunnelPairPageState extends State<TunnelPairPage> {
                   child: OutlinedButton.icon(
                     onPressed: () => Navigator.of(context).pop({'action': 'connect'}),
                     icon: const Icon(Icons.link),
-                    label: const Text('重新连接'),
+                    label: Text(_tunnelUp ? '重新连接' : '连接'),
                     style: OutlinedButton.styleFrom(foregroundColor: seed),
                   ),
                 ),
-                if (_selfHostEnabled)
+                if (_tunnelUp)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     child: OutlinedButton.icon(
@@ -88,6 +90,8 @@ class _TunnelPairPageState extends State<TunnelPairPage> {
   Future<void> _disconnectTunnel() async {
     await widget.session.stopTunnel();
     if (!mounted) return;
+    await _loadSelfHost();
+    if (!mounted) return;
     showTopToast(context, '已断开隧道');
   }
 
@@ -99,10 +103,10 @@ class _TunnelPairPageState extends State<TunnelPairPage> {
     showTopToast(context, '已删除隧道');
   }
 
-  // 自配隧道状态（只读）：扫码预填下发，APP 不手填。仅展示当前走隧道还是局域网直连。
+  // 自配隧道状态（只读）：展示隧道当前是否在线（已连接/未连接）。
   Widget _statusCard(Color seed) {
     final cs = Theme.of(context).colorScheme;
-    final enabled = _selfHostEnabled;
+    final enabled = _tunnelUp;
     return Card(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: Padding(
@@ -118,7 +122,7 @@ class _TunnelPairPageState extends State<TunnelPairPage> {
                 color: (enabled ? Colors.green : cs.onSurfaceVariant).withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: Text(enabled ? '已启用' : '未启用（局域网直连）', style: TextStyle(fontSize: 11, color: enabled ? Colors.green : cs.onSurfaceVariant)),
+              child: Text(enabled ? '已连接' : '未连接', style: TextStyle(fontSize: 11, color: enabled ? Colors.green : cs.onSurfaceVariant)),
             ),
           ],
         ),
