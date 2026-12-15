@@ -472,9 +472,11 @@ class DevicePageState extends State<DevicePage>
     _openSessionId = sessionId;
     _openAgentId = a.id;
     // 切回当前已绑的同一员工且同一会话：不 abort、不清空气泡、不重绑。否则会把还在跑的推理中断。
-    // 但界面空时（回前台重连后/通知点开时列表未加载）不能短路，必须走 _loadHistory 补拉历史。
-    if (_agent?.id == a.id && _client != null && _subKey == sessionKey && _chatItems.isNotEmpty) return;
+    // 跨项目同名 sessionKey（agent:{id}:main）靠 sessionId 区分：sessionId 不同不能短路（否则不发新订阅致串台）。
+    // 界面空时（回前台重连后/通知点开时列表未加载）也不能短路，必须走 _loadHistory 补拉历史。
+    if (_agent?.id == a.id && _client != null && _subKey == sessionKey && _subSessionId == sessionId && _chatItems.isNotEmpty) return;
     _subKey = sessionKey;
+    _subSessionId = sessionId;
     // 切会话：清空输入框草稿（不跨会话残留）。
     _text.clear();
     // 切员工：局部静音按全局默认重置。
@@ -588,6 +590,7 @@ class DevicePageState extends State<DevicePage>
   // 会话历史原始 rows 内存缓存（key=sessionId 或 agent:<id>）：切回同一会话时秒开 + 增量拉取。
   final Map<String, List<Map<String, dynamic>>> _histCache = {};
   String _subKey = '';
+  String _subSessionId = '';
 
   // 切员工/切会话后重绑 + 拉历史：sessionKey/sessionId 非空=非主会话，按 sessionId 拉历史并订阅 key。
   Future<void> _bindAgent(AgentApi api, AgentInfo a, {String sessionKey = '', String sessionId = ''}) async {
