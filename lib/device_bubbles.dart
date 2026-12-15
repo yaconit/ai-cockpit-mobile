@@ -257,11 +257,11 @@ Widget buildAgentTitleCard(BuildContext context, AgentInfo? agent, VoidCallback 
                     ],
                   ],
                 ),
-                if (agent != null && agent.roleName.isNotEmpty)
+                if (agent != null && (agent.roleName.isNotEmpty || projectName.isNotEmpty))
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
-                      agent.roleName,
+                      [agent.roleName, projectName].where((s) => s.isNotEmpty).join(' · '),
                       style: TextStyle(fontSize: 11, color: onSurf.withValues(alpha: 0.7)),
                       overflow: TextOverflow.ellipsis,
                     ),

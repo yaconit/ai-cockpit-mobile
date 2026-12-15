@@ -617,6 +617,11 @@ class DevicePageState extends State<DevicePage>
       // _notify 会用它覆盖 _agent.status 致顶部一直显运行中。
       _client?.agentRunStatus = (fresh ?? a).status;
       _applyOutputRate(fresh ?? a);
+      // 拉当前激活项目名（标题岗位名后「· 项目名」）。
+      try {
+        final pn = await api.currentProjectName();
+        if (mounted) setState(() => _curProject = pn);
+      } catch (_) {}
       // 切员工：不预先清空（避免先渲染空白再填的闪烁），由 loadHistory 拿到新员工历史后原子替换。
       await _loadHistory(api, replace: true, sessionId: sessionId);
     } catch (e) {
@@ -743,6 +748,8 @@ class DevicePageState extends State<DevicePage>
 
   // 会话类型徽标（定时/任务/心跳）：壳层打开该类会话时 setSessionBadge 设置，普通员工会话为空。
   String _sessionBadge = '';
+  // 当前激活项目名（聊天页标题岗位名后「· 项目名」）。
+  String _curProject = '';
   void setSessionBadge(String badge) {
     if (_sessionBadge == badge) return;
     if (mounted) setState(() => _sessionBadge = badge);
