@@ -115,22 +115,35 @@ class ProjectListPageState extends State<ProjectListPage> {
         leading: const Icon(Icons.apps_outlined, color: kSeed),
         title: Text('全部项目', style: TextStyle(color: pal.text)),
         subtitle: Text('开启后会话列表显示所有项目的会话', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
+        onTap: () => _toggleShowAll(!_showAll),
         trailing: Transform.scale(
           scale: 0.8,
           child: Switch(
             value: _showAll,
             activeColor: kSeed,
-            onChanged: (on) async {
-              setState(() => _showAll = on);
-              final api = await _mkApi();
-              if (api == null) return;
-              try { await api.setShowAllProjects(on); } catch (_) {}
-              widget.onProjectSwitched?.call();
+            onChanged: (on) {
+              debugPrint('[SHOWALL] onChanged on=$on');
+              _toggleShowAll(on);
             },
           ),
         ),
       ),
     );
+  }
+
+  // 切换「全部项目」：写后端 system_meta 真源（与 PC 同源）后刷新会话列表。
+  Future<void> _toggleShowAll(bool on) async {
+    debugPrint('[SHOWALL] toggle -> $on');
+    setState(() => _showAll = on);
+    final api = await _mkApi();
+    if (api == null) { debugPrint('[SHOWALL] api null'); return; }
+    try {
+      await api.setShowAllProjects(on);
+      debugPrint('[SHOWALL] set ok on=$on');
+    } catch (e) {
+      debugPrint('[SHOWALL] set fail $e');
+    }
+    widget.onProjectSwitched?.call();
   }
 
   // 在线/离线 Switch 开关：开=在线，关=离线。切换调 presence 端点（不触发切项目）。

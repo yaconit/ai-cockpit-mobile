@@ -211,13 +211,10 @@ class AgentApi {
     await _call('POST', '/device/project/switch', body: {'projectId': projectId});
   }
 
-  /// 当前激活项目名（listProjects 里 status==active 那项）；无则空串。
+  /// 当前激活项目名：GET /device/project/current（core 与 PC 同源：真实 active 优先，否则沙箱根目录名合成）。
   Future<String> currentProjectName() async {
-    final list = await listProjects();
-    for (final p in list) {
-      if (p.status.trim().toLowerCase() == 'active') return p.name;
-    }
-    return '';
+    final v = await _call('GET', '/device/project/current');
+    return (v['name'] as String?) ?? '';
   }
 
   /// 「全部项目」开关真值（后端 system_meta 全局共享，与 PC 同源）：GET /device/projects/show-all
