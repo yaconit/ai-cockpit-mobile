@@ -239,16 +239,6 @@ Widget buildAgentTitleCard(BuildContext context, AgentInfo? agent, VoidCallback 
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (agent != null && projectName.isNotEmpty) ...[
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          '· $projectName',
-                          style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13, color: onSurf.withValues(alpha: 0.6)),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
                     if (agent != null && statusText.isNotEmpty) ...[
                       const SizedBox(width: 6),
                       Container(width: 8, height: 8, decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle)),

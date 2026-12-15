@@ -46,6 +46,9 @@ class ProjectListPageState extends State<ProjectListPage> {
     }
     try {
       final list = await api.listProjects();
+      // 按修改时间(updatedAt)逆序排（ISO 字符串字典序=时间序）。
+      list.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      debugPrint('[PROJ] sorted by updatedAt: ${list.map((p) => "${p.name}=${p.updatedAt}").join(", ")}');
       try { _showAll = await api.showAllProjects(); } catch (_) {}
       if (mounted) setState(() { _projects = list; _loading = false; _err = ''; });
     } catch (e) {
