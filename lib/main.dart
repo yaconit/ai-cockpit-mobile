@@ -215,16 +215,22 @@ class DevicePageState extends State<DevicePage>
   // 打开隧道管理页（只读状态 + 连接）。
   Future<void> _openTunnel() async {
     final s = _session ??= TunnelSession();
-    final r = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute(builder: (_) => TunnelPairPage(session: s)),
+    await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(
+        builder: (_) => TunnelPairPage(
+          session: s,
+          // 点连接：强制走隧道（跳过 LAN 优先探测），连完返回隧道页刷新状态，不退出。
+          onConnect: () async {
+            _forceTunnel = true;
+            try {
+              await _connect();
+            } finally {
+              _forceTunnel = false;
+            }
+          },
+        ),
+      ),
     );
-    debugPrint('[TUNNEL] _openTunnel result=$r');
-    if (r != null && r['action'] == 'connect' && mounted) {
-      // 隧道页手动点连接：强制走隧道（跳过 LAN 优先探测），连完复位。
-      _forceTunnel = true;
-      await _connect();
-      _forceTunnel = false;
-    }
   }
 
   // 隧道页手动连接时置 true：_p2pForward 跳过 LAN 直连探测，强制起隧道。

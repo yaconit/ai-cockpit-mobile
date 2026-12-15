@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import 'top_toast.dart';
 import 'tunnel_session.dart';
 
-/// 隧道管理页（去业务化，APP 零配置）：只读展示隧道启用状态 + 手动重连按钮。
+/// 隧道管理页（去业务化，APP 零配置）：只读展示隧道连接状态 + 手动连接/断开按钮。
 /// 自配隧道凭证（controlUrl/authKey）由扫码预填，无手填入口、无 cockpit-site 绑定列表。
-/// 「连接」由本页 pop {action:'connect'}，调用方（main）走 _connect。
+/// 「连接」调 onConnect（调用方 main 走强制隧道 _connect），不退出本页，连完原地刷新状态。
 class TunnelPairPage extends StatefulWidget {
-  const TunnelPairPage({super.key, required this.session});
+  const TunnelPairPage({super.key, required this.session, this.onConnect});
   final TunnelSession session;
+  // 点连接：由调用方（main）走强制隧道连接（含 ws 重连/转发端口就绪），返回后本页刷新。
+  final Future<void> Function()? onConnect;
 
   @override
   State<TunnelPairPage> createState() => _TunnelPairPageState();
@@ -18,11 +20,23 @@ class _TunnelPairPageState extends State<TunnelPairPage> {
   bool _loading = true;
   bool _selfHostEnabled = false;
   bool _tunnelUp = false;
+  bool _connecting = false;
 
   @override
   void initState() {
     super.initState();
     _loadSelfHost();
+  }
+
+  // 点连接：调 onConnect（main 强制起隧道），不退出本页，连完原地刷新状态。
+  Future<void> _doConnect() async {
+    setState(() => _connecting = true);
+    try {
+      await widget.onConnect?.call();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _connecting = false);
+    await _loadSelfHost();
   }
 
   Future<void> _loadSelfHost() async {
@@ -55,7 +69,7 @@ class _TunnelPairPageState extends State<TunnelPairPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   child: OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).pop({'action': 'connect'}),
+                    onPressed: _connecting ? null : _doConnect,
                     icon: const Icon(Icons.link),
                     label: Text(_tunnelUp ? '重新连接' : '连接'),
                     style: OutlinedButton.styleFrom(foregroundColor: seed),
