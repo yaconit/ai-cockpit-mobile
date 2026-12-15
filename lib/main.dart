@@ -426,7 +426,16 @@ class DevicePageState extends State<DevicePage>
       return;
     }
     try {
-      await api.newSession();
+      final newId = await api.newSession();
+      // 轮转后主会话 id 变了（key 不变）：把订阅/拉历史的 sessionId 切到新 id，
+      // 否则切进来按旧 id 又拉回旧历史（“新建后旧消息还在”）。
+      if (newId.isNotEmpty) {
+        _openSessionId = newId;
+        _subSessionId = newId;
+        final key = _subKey.isNotEmpty ? _subKey : 'agent:${_openAgentId}:main';
+        _subKey = key;
+        _client?.subscribeSession(key, sessionId: newId);
+      }
       _client?.clearChat();
       if (mounted) setState(() {});
       _snack('已新建会话');
@@ -620,8 +629,11 @@ class DevicePageState extends State<DevicePage>
       // 拉当前激活项目名（标题岗位名后「· 项目名」）。
       try {
         final pn = await api.currentProjectName();
+        debugPrint('[TITLE] curProject=[$pn] agent=${a.name}');
         if (mounted) setState(() => _curProject = pn);
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[TITLE] currentProjectName fail $e');
+      }
       // 切员工：不预先清空（避免先渲染空白再填的闪烁），由 loadHistory 拿到新员工历史后原子替换。
       await _loadHistory(api, replace: true, sessionId: sessionId);
     } catch (e) {
@@ -707,6 +719,7 @@ class DevicePageState extends State<DevicePage>
   @override
   Widget build(BuildContext context) {
     final online = _state == ConnState.online;
+    debugPrint('[TITLE-BUILD] online=$online _curProject=[$_curProject] role=${_agent?.roleName}');
     return Scaffold(
       backgroundColor: ThemePalette.of(context).scaffoldBg,
       appBar: AppBar(
@@ -723,7 +736,7 @@ class DevicePageState extends State<DevicePage>
                 onPressed: () => widget.onBack?.call())
             : null,
         title: online
-            ? buildAgentTitleCard(context, _agent, () {}, (a) => _agentAvatar(a, 32), statusText: _titleStatus().$1, statusColor: _titleStatus().$2, badge: _sessionBadge)
+            ? buildAgentTitleCard(context, _agent, () {}, (a) => _agentAvatar(a, 32), statusText: _titleStatus().$1, statusColor: _titleStatus().$2, badge: _sessionBadge, projectName: _curProject)
             : const Text('AI驾驶舱 移动端', style: TextStyle(fontWeight: FontWeight.w600)),
         actions: [
           if (online) IconButton(

@@ -143,8 +143,10 @@ class AgentApi {
   }
 
   /// 新建会话（轮转当前绑定员工的主会话）：POST /device/session/new?id=&token=
-  Future<void> newSession() async {
-    await _call('POST', '/device/session/new');
+  /// 新建会话（轮转当前绑定员工的主会话）：POST /device/session/new?id=&token=。返回新会话 id。
+  Future<String> newSession() async {
+    final v = await _call('POST', '/device/session/new');
+    return (v['id'] as String?) ?? '';
   }
 
   /// 只停当前这轮的语音播报（停 TTS 合成+PCM），不中止推理：POST /device/stop_tts?id=&token=
@@ -351,6 +353,7 @@ class ProjectInfo {
     this.progress = '',
     this.presence = '',
     this.createdAt = '',
+    this.updatedAt = '',
   });
 
   final int id;
@@ -360,6 +363,7 @@ class ProjectInfo {
   final String progress;
   final String presence;
   final String createdAt;
+  final String updatedAt;
 
   static ProjectInfo fromJson(Map<String, dynamic> v) {
     return ProjectInfo(
@@ -369,7 +373,8 @@ class ProjectInfo {
       status: (v['status'] ?? '').toString(),
       progress: (v['progress'] ?? '').toString(),
       presence: (v['presence'] ?? '').toString(),
-      createdAt: (v['createdAt'] ?? '').toString(),
+      createdAt: (v['createdAt'] ?? v['created_at'] ?? '').toString(),
+      updatedAt: (v['updatedAt'] ?? v['updated_at'] ?? '').toString(),
     );
   }
 }
