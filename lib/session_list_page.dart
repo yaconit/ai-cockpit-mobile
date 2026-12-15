@@ -212,7 +212,7 @@ class SessionListPageState extends State<SessionListPage> {
                           children: [
                             Flexible(
                               child: Text(
-                                _allProjects ? '全部项目' : '· $_currentProject',
+                                _allProjects ? '全部项目 · $_currentProject' : '· $_currentProject',
                                 style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13, color: Colors.grey.shade500),
                                 overflow: TextOverflow.ellipsis,
                               ),

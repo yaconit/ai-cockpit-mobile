@@ -157,7 +157,6 @@ class _HomeShellState extends State<HomeShell> {
           ),
           SettingsPage(
             chat: () => _chatKey.currentState,
-            onOpenProjects: _openProjects,
           ),
         ],
       ),
