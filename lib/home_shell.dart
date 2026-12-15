@@ -89,7 +89,7 @@ class _HomeShellState extends State<HomeShell> {
   void _openSession(RecentSession s) {
     final st = _chatKey.currentState;
     final a = st?.findAgentById(s.agentId) ?? AgentInfo(id: s.agentId, name: '', avatar: '');
-    final badge = s.isCron ? '定时' : (s.isHeartbeat ? '心跳' : '任务');
+    final badge = s.isCron ? '定时' : (s.isHeartbeat ? '心跳' : (s.isTask ? '任务' : ''));
     _openEmployee(a, badge: badge, sessionKey: s.sessionKey, sessionId: s.sessionId);
   }
 

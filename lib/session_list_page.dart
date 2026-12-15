@@ -300,7 +300,7 @@ class SessionListPageState extends State<SessionListPage> {
                             project: _allProjects ? s.projectName : '',
                             status: a.status,
                             unread: !isActive && s.updatedAt > (_readAt[key] ?? s.updatedAt),
-                            onTap: () { _markRead(key, s.updatedAt); widget.onOpenAgent?.call(a); },
+                            onTap: () { _markRead(key, s.updatedAt); widget.onOpenSession?.call(s); },
                           );
                         },
                         ),
