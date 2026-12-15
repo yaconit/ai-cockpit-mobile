@@ -472,7 +472,8 @@ class DevicePageState extends State<DevicePage>
     _openSessionId = sessionId;
     _openAgentId = a.id;
     // 切回当前已绑的同一员工且同一会话：不 abort、不清空气泡、不重绑。否则会把还在跑的推理中断。
-    if (_agent?.id == a.id && _client != null && _subKey == sessionKey) return;
+    // 但界面空时（回前台重连后/通知点开时列表未加载）不能短路，必须走 _loadHistory 补拉历史。
+    if (_agent?.id == a.id && _client != null && _subKey == sessionKey && _chatItems.isNotEmpty) return;
     _subKey = sessionKey;
     // 切会话：清空输入框草稿（不跨会话残留）。
     _text.clear();
