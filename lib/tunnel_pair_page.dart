@@ -63,6 +63,16 @@ class _TunnelPairPageState extends State<TunnelPairPage> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     child: OutlinedButton.icon(
+                      onPressed: _disconnectTunnel,
+                      icon: const Icon(Icons.link_off),
+                      label: const Text('断开'),
+                      style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFDC2626)),
+                    ),
+                  ),
+                if (_selfHostEnabled)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: OutlinedButton.icon(
                       onPressed: _deleteTunnel,
                       icon: const Icon(Icons.delete_outline),
                       label: const Text('删除隧道'),
@@ -72,6 +82,13 @@ class _TunnelPairPageState extends State<TunnelPairPage> {
               ],
             ),
     );
+  }
+
+  // 断开：只停 tsnet 连接，保留自配凭证（下次可重新连接，不需重扫码）。
+  Future<void> _disconnectTunnel() async {
+    await widget.session.stopTunnel();
+    if (!mounted) return;
+    showTopToast(context, '已断开隧道');
   }
 
   Future<void> _deleteTunnel() async {
