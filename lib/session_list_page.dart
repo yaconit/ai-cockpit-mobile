@@ -15,12 +15,14 @@ import 'theme_colors.dart';
 /// 底部「会话」栏目：当前激活项目下最近的 agent + group 会话混排（对齐 PC 端 sessions 页签）。
 /// 点 agent 会话 → 进员工聊天；点 group 会话 → 进群聊天。
 class SessionListPage extends StatefulWidget {
-  const SessionListPage({super.key, this.host, this.onOpenAgent, this.onOpenGroup, this.onOpenSession});
+  const SessionListPage({super.key, this.host, this.onOpenAgent, this.onOpenGroup, this.onOpenSession, this.onOpenProjects});
   final DevicePageState? Function()? host;
   final void Function(AgentInfo a)? onOpenAgent;
   final void Function(GroupInfo g)? onOpenGroup;
   // 定时/任务会话：点开只读历史页（不可设为主会话）。
   final void Function(RecentSession s)? onOpenSession;
+  // 点顶部项目名 → 弹出切换项目页。
+  final VoidCallback? onOpenProjects;
 
   @override
   State<SessionListPage> createState() => SessionListPageState();
@@ -203,10 +205,21 @@ class SessionListPageState extends State<SessionListPage> {
                   if (_currentProject.isNotEmpty) ...[
                     const SizedBox(width: 6),
                     Flexible(
-                      child: Text(
-                        _allProjects ? '全部项目' : '· $_currentProject',
-                        style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13, color: Colors.grey.shade500),
-                        overflow: TextOverflow.ellipsis,
+                      child: InkWell(
+                        onTap: widget.onOpenProjects,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                _allProjects ? '全部项目' : '· $_currentProject',
+                                style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13, color: Colors.grey.shade500),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const Icon(Icons.expand_more, size: 16, color: Colors.grey),
+                          ],
+                        ),
                       ),
                     ),
                   ],

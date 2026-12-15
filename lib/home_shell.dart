@@ -49,6 +49,20 @@ class _HomeShellState extends State<HomeShell> {
     };
   }
 
+  // 弹出切换项目页（会话页顶部项目名 / 设置页都走这里）。切完刷新各列表。
+  void _openProjects() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ProjectListPage(
+        host: () => _chatKey.currentState,
+        onProjectSwitched: () {
+          _sessionKey.currentState?.refresh();
+          _agentKey.currentState?.refresh();
+          _taskKey.currentState?.refresh();
+        },
+      ),
+    ));
+  }
+
   void _openEmployee(AgentInfo a, {String badge = '', String sessionKey = '', String sessionId = ''}) {
     final st = _chatKey.currentState;
     if (st != null) {
@@ -109,6 +123,7 @@ class _HomeShellState extends State<HomeShell> {
             onOpenAgent: _openEmployee,
             onOpenGroup: _openGroup,
             onOpenSession: _openSession,
+            onOpenProjects: _openProjects,
           ),
           // 员工标签：底层常驻聊天页（持有连接），上层员工列表；点员工切绑定并显示聊天页。
           Stack(
@@ -142,17 +157,7 @@ class _HomeShellState extends State<HomeShell> {
           ),
           SettingsPage(
             chat: () => _chatKey.currentState,
-            onSessionsChanged: () => _sessionKey.currentState?.refresh(),
-            onOpenProjects: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => ProjectListPage(
-                host: () => _chatKey.currentState,
-                onProjectSwitched: () {
-                  _sessionKey.currentState?.refresh();
-                  _agentKey.currentState?.refresh();
-                  _taskKey.currentState?.refresh();
-                },
-              ),
-            )),
+            onOpenProjects: _openProjects,
           ),
         ],
       ),
