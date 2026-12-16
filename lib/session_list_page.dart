@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'agent_api.dart';
@@ -301,6 +302,7 @@ class SessionListPageState extends State<SessionListPage> {
                             status: s.status.isNotEmpty ? s.status : a.status,
                             unread: !isActive && s.updatedAt > (_readAt[key] ?? s.updatedAt),
                             onTap: () { _markRead(key, s.updatedAt); widget.onOpenSession?.call(s); },
+                            onDelete: () => _deleteSession(s),
                           );
                         },
                         ),
@@ -311,8 +313,9 @@ class SessionListPageState extends State<SessionListPage> {
 
   // 会话行（群/单聊共用一套）：头像 + 标题 + 副标题 + 状态徽标。群补副标题保证与单聊行垂直对齐一致。
   // project 非空（全部项目模式）：标题后加项目名徽标区分会话来源。
-  Widget _row(ThemePalette pal, {required Widget avatar, required String title, required String subtitle, String kind = '', String project = '', required String status, required bool unread, required VoidCallback onTap}) {
-    return Container(
+  // onDelete 非空（非群会话）：左滑露出删除按钮，点击删该会话。
+  Widget _row(ThemePalette pal, {required Widget avatar, required String title, required String subtitle, String kind = '', String project = '', required String status, required bool unread, required VoidCallback onTap, VoidCallback? onDelete}) {
+    final tile = Container(
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: pal.divider))),
       child: ListTile(
         dense: true,
@@ -359,6 +362,41 @@ class SessionListPageState extends State<SessionListPage> {
         onTap: onTap,
       ),
     );
+    if (onDelete == null) return tile;
+    return Slidable(
+      key: ValueKey(title + subtitle + status),
+      endActionPane: ActionPane(
+        motion: const ScrollMotion(),
+        children: [
+          SlidableAction(
+            backgroundColor: const Color(0xFFE53935),
+            foregroundColor: Colors.white,
+            icon: Icons.delete_outline,
+            label: '删除',
+            onPressed: (_) => onDelete(),
+          ),
+        ],
+      ),
+      child: tile,
+    );
+  }
+
+  // 左滑删除会话：调后端删除端点，成功后刷新列表。
+  Future<void> _deleteSession(RecentSession s) async {
+    final api = await resolveListApi(widget.host);
+    if (api == null || !api.configured) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('未配置网关，无法删除')));
+      return;
+    }
+    try {
+      await api.deleteSession(s.sessionId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已删除')));
+        _load();
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('删除失败: $e')));
+    }
   }
 
   // 运行状态徽标（与员工列表同口径）。

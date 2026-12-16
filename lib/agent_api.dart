@@ -230,6 +230,11 @@ class AgentApi {
     await _call('POST', '/device/projects/show-all', body: {'showAll': on});
   }
 
+  /// 删除某条会话（左滑删除）：POST /device/session/delete body {sessionId}。
+  Future<void> deleteSession(String sessionId) async {
+    await _call('POST', '/device/session/delete', body: {'sessionId': sessionId});
+  }
+
   /// 设置项目在线/离线状态：POST /device/project/presence body {projectId, presence:"online"|"offline"}
   Future<void> setProjectPresence(int projectId, String presence) async {
     await _call('POST', '/device/project/presence', body: {'projectId': projectId, 'presence': presence});
