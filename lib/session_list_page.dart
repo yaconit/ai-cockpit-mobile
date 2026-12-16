@@ -202,7 +202,7 @@ class SessionListPageState extends State<SessionListPage> {
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('会话', style: TextStyle(fontWeight: FontWeight.w600)),
+                  Text(_allProjects ? '全部会话' : '会话', style: const TextStyle(fontWeight: FontWeight.w600)),
                   if (_currentProject.isNotEmpty) ...[
                     const SizedBox(width: 6),
                     Flexible(
@@ -213,7 +213,7 @@ class SessionListPageState extends State<SessionListPage> {
                           children: [
                             Flexible(
                               child: Text(
-                                _allProjects ? '全部项目 · $_currentProject' : '· $_currentProject',
+                                '· $_currentProject',
                                 style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13, color: Colors.grey.shade500),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -266,7 +266,7 @@ class SessionListPageState extends State<SessionListPage> {
                               avatar: buildAgentAvatar(AgentInfo(id: g.id, name: g.name, avatar: g.avatar), 40, kSeed, resolveAvatarUrl(g.avatar, _host, _port)),
                               title: name,
                               subtitle: '群聊',
-                              project: _allProjects ? s.projectName : '',
+                              project: '',
                               status: s.status,
                               unread: s.updatedAt > (_readAt[key] ?? s.updatedAt),
                               onTap: () { _markRead(key, s.updatedAt); widget.onOpenGroup?.call(g); },
@@ -284,7 +284,7 @@ class SessionListPageState extends State<SessionListPage> {
                               title: a.name.isEmpty ? a.id : a.name,
                               subtitle: a.roleName,
                               kind: label,
-                              project: _allProjects ? s.projectName : '',
+                              project: '',
                               status: s.status,
                               unread: s.updatedAt > (_readAt[key] ?? s.updatedAt),
                               onTap: () { _markRead(key, s.updatedAt); widget.onOpenSession?.call(s); },
@@ -298,7 +298,7 @@ class SessionListPageState extends State<SessionListPage> {
                             avatar: buildAgentAvatar(a, 40, kSeed, resolveAvatarUrl(a.avatar, _host, _port)),
                             title: a.name.isEmpty ? a.id : a.name,
                             subtitle: a.roleName,
-                            project: _allProjects ? s.projectName : '',
+                            project: '',
                             status: s.status.isNotEmpty ? s.status : a.status,
                             unread: !isActive && s.updatedAt > (_readAt[key] ?? s.updatedAt),
                             onTap: () { _markRead(key, s.updatedAt); widget.onOpenSession?.call(s); },
