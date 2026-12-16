@@ -65,7 +65,7 @@ class CockpitMobileApp extends StatelessWidget {
 }
 
 class DevicePage extends StatefulWidget {
-  const DevicePage({super.key, this.fromList = false, this.onBack, this.onAgentsChanged, this.onProjectSwitch});
+  const DevicePage({super.key, this.fromList = false, this.onBack, this.onAgentsChanged, this.onProjectSwitch, this.onSessionsChanged});
   // fromList=true：从员工列表进入。连接引导页（扫码配网）只在 App 启动时弹，
   // 这里连不上只显示连接状态 + 返回，不再弹扫码引导。
   final bool fromList;
@@ -74,6 +74,9 @@ class DevicePage extends StatefulWidget {
   // onAgentsChanged/onProjectSwitch：收到 ws 广播帧时通知壳层刷新列表/会话。
   final VoidCallback? onAgentsChanged;
   final VoidCallback? onProjectSwitch;
+  // onSessionsChanged：新建会话后主动通知壳层刷新会话列表（否则列表缓存旧 sessionId，
+  // 退出再点进来带旧 id 又拉旧历史）。
+  final VoidCallback? onSessionsChanged;
   @override
   State<DevicePage> createState() => DevicePageState();
 }
@@ -438,6 +441,9 @@ class DevicePageState extends State<DevicePage>
       }
       _client?.clearChat();
       if (mounted) setState(() {});
+      // 主动通知壳层刷新会话列表：列表里该员工会话行要换成新 sessionId，
+      // 否则退出再点进来带旧 id 又拉旧历史。
+      widget.onSessionsChanged?.call();
       _snack('已新建会话');
     } catch (e) {
       _snack('新建会话失败: $e');

@@ -145,6 +145,9 @@ class _HomeShellState extends State<HomeShell> {
                   _sessionKey.currentState?.refresh();
                   _agentKey.currentState?.refresh();
                 },
+                onSessionsChanged: () {
+                  _sessionKey.currentState?.refresh();
+                },
                 onProjectSwitch: () {
                   _sessionKey.currentState?.refresh();
                   _agentKey.currentState?.refresh();
