@@ -40,6 +40,9 @@ void main() {
   runApp(const CockpitMobileApp());
 }
 
+// 全局 ScaffoldMessenger：项目页 pop 关闭后仍能弹底部提示（切换成功/失败）。
+final GlobalKey<ScaffoldMessengerState> rootScaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
+
 class CockpitMobileApp extends StatelessWidget {
   const CockpitMobileApp({super.key});
   @override
@@ -49,6 +52,7 @@ class CockpitMobileApp extends StatelessWidget {
       builder: (_, mode, __) => MaterialApp(
         title: 'AI驾驶舱 移动端',
         debugShowCheckedModeBanner: false,
+        scaffoldMessengerKey: rootScaffoldMessengerKey,
         themeMode: mode,
         theme: ThemeData(
           colorScheme: ColorScheme.fromSeed(seedColor: kSeed),

@@ -64,14 +64,17 @@ class ProjectListPageState extends State<ProjectListPage> {
       // 切换成功后刷新聊天页会话（员工会话跟着切到新项目）。
       await widget.host?.call()?.refreshSession();
       widget.onProjectSwitched?.call();
-      // 重拉项目列表：拿后端最新 status，旧激活项会变非 active（避免两项同时打勾）。
-      await _load();
+      // 切换后直接关闭项目页（不留在项目页）；提示走底部 SnackBar（不挡顶部）。
       if (mounted) {
-        setState(() => _currentId = p.id);
-        showTopToast(context, '已切换到「${p.name}」');
+        Navigator.of(context).pop();
       }
+      rootScaffoldMessengerKey.currentState
+        ?..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text('已切换到「${p.name}」')));
     } catch (e) {
-      if (mounted) showTopToast(context, '切换失败：$e');
+      rootScaffoldMessengerKey.currentState
+        ?..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text('切换失败：$e')));
     }
   }
 
