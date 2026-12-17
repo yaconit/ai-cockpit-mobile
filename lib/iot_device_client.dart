@@ -372,7 +372,7 @@ class IotDeviceClient {
     if (!recording) return;
     _manualCapture = true;
     if (!_inUtterance) {
-      _send({'t': 'talk_start', 'wake': ''});
+      _send({'t': 'talk_start', 'wake': '', 'sid': _subscribedSessionId});
       _inUtterance = true;
       _newBubblePending = true;
       _resetForNewTurn();
@@ -457,7 +457,7 @@ class IotDeviceClient {
         if (compacting) return;
         // 用户起句（连续人声达标）：若正在播报则立即打断（停当前段 + 作废旧段）。
         if (_playing || speaking) { debugPrint('[BARGE] vad-start while playing -> stopSpeaking'); unawaited(stopSpeaking()); }
-        _send({'t': 'talk_start', 'wake': ''});
+        _send({'t': 'talk_start', 'wake': '', 'sid': _subscribedSessionId});
         _inUtterance = true;
         _newBubblePending = true;
         _resetForNewTurn();
@@ -735,10 +735,10 @@ class IotDeviceClient {
     if (t.isEmpty) return;
     if (!await _ensureOnline()) return;
     try {
-      _send({'t': 'talk_text', 'text': t});
+      _send({'t': 'talk_text', 'text': t, 'sid': _subscribedSessionId});
     } catch (_) {
       if (!await _forceReconnectAndWait()) return;
-      try { _send({'t': 'talk_text', 'text': t}); } catch (_) { return; }
+      try { _send({'t': 'talk_text', 'text': t, 'sid': _subscribedSessionId}); } catch (_) { return; }
     }
     // 用户主动发文字必独立成气泡：先置 pending 再 append，否则上一条也是 user 气泡时会被并进上一条。
     _newBubblePending = true;
