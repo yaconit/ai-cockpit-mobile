@@ -98,9 +98,6 @@ extension IotHistory on IotDeviceClient {
       ..addAll(deduped)
       ..addAll(localOnly);
     if (chatItems.length > 60) chatItems.removeRange(0, chatItems.length - 60);
-    // 图片走 Image.network(/device/media?path=)，按 url 缓存。同 path 内容被覆盖时 url 不变，
-    // 旧缓存图会盖住新内容（列表显示旧图）。每次重载历史清掉图片内存缓存，强制按当前内容重取。
-    PaintingBinding.instance.imageCache.clear();
     // 诊断：打印最终列表尾部 8 条（定位底部相邻重复到底是什么）。
     final tail = chatItems.length <= 8 ? chatItems : chatItems.sublist(chatItems.length - 8);
     for (var i = 0; i < tail.length; i++) {

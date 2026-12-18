@@ -77,15 +77,19 @@ void _emitText(String seg, bool isUser, List<ChatItem> out, int seq, int tsMs,
     flush();
     final path = m.group(1)?.trim() ?? '';
     if (path.isEmpty) continue;
+    // 图片走 Image.network 按 url 缓存。给 url 拼消息行号 seq 作版本参：不同消息 url 不同（不串旧图），
+    // 同一条消息 seq 稳定（不重复加载）。seq<0（未回填）退 tsMs 保证唯一。
+    final v = seq >= 0 ? seq : tsMs;
+    final vurl = '${mediaUrl(path)}&v=$v';
     switch (_mediaKind(path)) {
       case 'img':
-        out.add(ChatItem.imageUrl(mediaUrl(path), isUser: isUser)..seq = seq);
+        out.add(ChatItem.imageUrl(vurl, isUser: isUser)..seq = seq);
       case 'audio':
-        out.add(ChatItem.audioUrl(mediaUrl(path), isUser: isUser)..seq = seq);
+        out.add(ChatItem.audioUrl(vurl, isUser: isUser)..seq = seq);
       case 'video':
-        out.add(ChatItem.video(mediaUrl(path))..seq = seq);
+        out.add(ChatItem.video(vurl)..seq = seq);
       default:
-        out.add(ChatItem.fileUrl(_fileName(path), mediaUrl(path), isUser: isUser)..seq = seq);
+        out.add(ChatItem.fileUrl(_fileName(path), vurl, isUser: isUser)..seq = seq);
     }
   }
   flush();
