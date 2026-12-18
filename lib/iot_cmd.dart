@@ -195,14 +195,24 @@ extension IotCmd on IotDeviceClient {
       case 'phone_screenshot': {
         try {
           final ch = const MethodChannel('com.cockpit/cockpit/phone');
-          final path = await ch.invokeMethod<String>('screenshot');
-          if (path == null) {
-            ok = false; detail = 'screenshot_failed: null (a11y off or API<30)';
+          var ready = await ch.invokeMethod<bool>('captureReady') ?? false;
+          if (!ready) {
+            // 首次：触发系统「立即开始录屏」框，用户点完才返回。
+            await ch.invokeMethod<bool>('requestCapture');
+            ready = await ch.invokeMethod<bool>('captureReady') ?? false;
+          }
+          if (!ready) {
+            ok = false; detail = 'screenshot_failed: capture not authorized';
           } else {
-            final bytes = File(path).readAsBytesSync();
-            final err = await sendImage(bytes);
-            if (err != null) { ok = false; detail = 'screenshot_sent_failed: $err'; }
-            else detail = 'screenshot sent';
+            final path = await ch.invokeMethod<String>('capture');
+            if (path == null) {
+              ok = false; detail = 'screenshot_failed: capture returned null';
+            } else {
+              final bytes = File(path).readAsBytesSync();
+              final err = await sendImage(bytes);
+              if (err != null) { ok = false; detail = 'screenshot_sent_failed: $err'; }
+              else detail = 'screenshot sent';
+            }
           }
         } catch (e) {
           ok = false; detail = 'phone_screenshot_failed: $e';

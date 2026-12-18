@@ -37,6 +37,7 @@ class MainActivity : FlutterActivity() {
     // FlutterActivity 继承 android.app.Activity（非 ComponentActivity），无 registerForActivityResult，
     // 用旧式 startActivityForResult + onActivityResult。
     private var pendingFileResult: MethodChannel.Result? = null
+    private var pendingCaptureResult: MethodChannel.Result? = null
 
     private data class PendingCfg(
         val loginServer: String,
@@ -297,6 +298,22 @@ class MainActivity : FlutterActivity() {
                 "recents" -> result.success(svc.pressRecents())
                 "launchApp" -> result.success(svc.launchApp(call.argument<String>("pkg") ?: ""))
                 "screenshot" -> result.success(svc.screenshot())
+                "requestCapture" -> {
+                    pendingCaptureResult = result
+                    try {
+                        val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+                        startActivityForResult(mpm.createScreenCaptureIntent(), REQ_CAPTURE)
+                    } catch (e: Exception) {
+                        pendingCaptureResult = null
+                        result.error("cap_failed", e.message, null)
+                    }
+                }
+                "captureReady" -> result.success(ScreenCaptureService.ready())
+                "capture" -> {
+                    val sc = ScreenCaptureService.instance
+                    if (sc == null) result.error("cap_off", "capture service not running", null)
+                    else result.success(sc.capture())
+                }
                 "listNotifications" -> {
                     val nl = CockpitNotificationListener.instance
                     if (nl == null) {
@@ -521,6 +538,25 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == VPN_REQ) { startVpnService(); return }
+        if (requestCode == REQ_CAPTURE) {
+            val r = pendingCaptureResult
+            pendingCaptureResult = null
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                try {
+                    startService(Intent(this, ScreenCaptureService::class.java))
+                    // service 起来后注入授权 result。稍等 onCreate 完成。
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        ScreenCaptureService.instance?.startWithResult(resultCode, data)
+                        r?.success(true)
+                    }, 300)
+                } catch (e: Exception) {
+                    r?.error("cap_start", e.message, null)
+                }
+            } else {
+                r?.error("cap_denied", "user denied screen capture", null)
+            }
+            return
+        }
         if (requestCode == REQ_PICK_FILE) {
             val r = pendingFileResult
             pendingFileResult = null
@@ -650,5 +686,6 @@ class MainActivity : FlutterActivity() {
         private const val CALL_EVENT_CHANNEL = "com.cockpit/cockpit/call_events"
         private const val VPN_REQ = 0x5c01
         private const val REQ_PICK_FILE = 0x5c02
+        private const val REQ_CAPTURE = 0x5c03
     }
 }
