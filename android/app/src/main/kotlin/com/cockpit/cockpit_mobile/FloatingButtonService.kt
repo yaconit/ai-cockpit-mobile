@@ -37,9 +37,8 @@ class FloatingButtonService : Service() {
         if (ball != null) return
         val size = dp(56f)
         val tv = BallView(this)
-        tv.text = "舱"
-        tv.setTextColor(Color.WHITE)
-        tv.textSize = 18f
+        tv.text = "🐱"
+        tv.textSize = 26f
         tv.gravity = Gravity.CENTER
         val bg = android.graphics.drawable.GradientDrawable()
         bg.shape = android.graphics.drawable.GradientDrawable.OVAL
@@ -112,6 +111,7 @@ class FloatingButtonService : Service() {
             val p = lp ?: return
             if (collapsed) {
                 p.x = screenW() - width - dp(8f)
+                alpha = 1f
                 collapsed = false
                 try { wm.updateViewLayout(this, p) } catch (_: Exception) {}
             } else {
@@ -125,13 +125,14 @@ class FloatingButtonService : Service() {
             val p = lp ?: return
             val size = width
             val cx = p.x + size / 2
-            val peek = dp(16f)
+            val peek = dp(7f)
             if (cx < screenW() / 2) {
                 p.x = -(size - peek)
             } else {
                 p.x = screenW() - peek
             }
             collapsed = true
+            alpha = 0.45f
             try { wm.updateViewLayout(this, p) } catch (_: Exception) {}
         }
     }
