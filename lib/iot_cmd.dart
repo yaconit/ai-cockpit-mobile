@@ -191,6 +191,7 @@ extension IotCmd on IotDeviceClient {
         }
         break;
       }
+      case 'phone_screencap':
       case 'phone_screenshot': {
         try {
           final ch = const MethodChannel('com.cockpit/cockpit/phone');
@@ -205,6 +206,26 @@ extension IotCmd on IotDeviceClient {
           }
         } catch (e) {
           ok = false; detail = 'phone_screenshot_failed: $e';
+        }
+        break;
+      }
+      case 'phone_list_notifications': {
+        try {
+          final ch = const MethodChannel('com.cockpit/cockpit/phone');
+          final pkg = (args['pkg'] as String?) ?? '';
+          final limit = (args['limit'] as num?)?.toInt() ?? 50;
+          final rows = await ch.invokeMethod<List<dynamic>>('listNotifications', {'pkg': pkg, 'limit': limit});
+          if (rows == null) { ok = false; detail = 'notif_off'; }
+          else {
+            final sb = StringBuffer();
+            for (final r in rows) {
+              final m = (r as Map).cast<String, dynamic>();
+              sb.write('[${m['pkg']}] ${m['title']}: ${m['text']}\n');
+            }
+            detail = sb.toString();
+          }
+        } catch (e) {
+          ok = false; detail = 'phone_list_notifications_failed: $e';
         }
         break;
       }

@@ -297,6 +297,14 @@ class MainActivity : FlutterActivity() {
                 "recents" -> result.success(svc.pressRecents())
                 "launchApp" -> result.success(svc.launchApp(call.argument<String>("pkg") ?: ""))
                 "screenshot" -> result.success(svc.screenshot())
+                "listNotifications" -> {
+                    val nl = CockpitNotificationListener.instance
+                    if (nl == null) {
+                        result.error("notif_off", "notification listener not enabled", null)
+                    } else {
+                        result.success(nl.list(call.argument<String>("pkg"), call.argument<Int>("limit") ?: 50))
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
