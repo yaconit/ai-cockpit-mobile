@@ -41,7 +41,10 @@ class FloatingButtonService : Service() {
         tv.setTextColor(Color.WHITE)
         tv.textSize = 18f
         tv.gravity = Gravity.CENTER
-        tv.setBackgroundColor(Color.parseColor("#CC2563EB"))
+        val bg = android.graphics.drawable.GradientDrawable()
+        bg.shape = android.graphics.drawable.GradientDrawable.OVAL
+        bg.setColor(Color.parseColor("#E62563EB"))
+        tv.background = bg
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else
