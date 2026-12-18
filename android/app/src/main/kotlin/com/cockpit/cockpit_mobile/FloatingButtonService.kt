@@ -6,6 +6,8 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.IBinder
 import android.util.TypedValue
 import android.view.Gravity
@@ -24,8 +26,22 @@ class FloatingButtonService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         showBall()
+    }
+
+    fun setPhase(phase: String) {
+        val b = ball ?: return
+        val icon = when (phase) {
+            "listening" -> "👂"
+            "speaking" -> "🗣️"
+            "thinking" -> "🤔"
+            "offline" -> "😿"
+            "connecting" -> "⏳"
+            else -> "😺"
+        }
+        mainHandler.post { try { b.text = icon } catch (_: Exception) {} }
     }
 
     private fun dp(v: Float): Int =
@@ -37,7 +53,7 @@ class FloatingButtonService : Service() {
         if (ball != null) return
         val size = dp(56f)
         val tv = BallView(this)
-        tv.text = "🐱"
+        tv.text = "😺"
         tv.textSize = 26f
         tv.gravity = Gravity.CENTER
         val bg = android.graphics.drawable.GradientDrawable()
@@ -68,6 +84,7 @@ class FloatingButtonService : Service() {
     private inner class BallView(context: Context) : TextView(context) {
         private var downX = 0f
         private var downY = 0f
+        private var downTime = 0L
         private var startParamX = 0
         private var startParamY = 0
         private var dragging = false
@@ -83,6 +100,7 @@ class FloatingButtonService : Service() {
                 MotionEvent.ACTION_DOWN -> {
                     downX = e.rawX
                     downY = e.rawY
+                    downTime = System.currentTimeMillis()
                     startParamX = p.x
                     startParamY = p.y
                     dragging = false
@@ -100,25 +118,31 @@ class FloatingButtonService : Service() {
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!dragging) onClick() else snapToEdge()
+                    if (dragging) snapToEdge()
+                    else if (System.currentTimeMillis() - downTime < 400) onTap()
+                    else launchApp()
                     return true
                 }
             }
             return false
         }
 
-        private fun onClick() {
+        private fun onTap() {
             val p = lp ?: return
             if (collapsed) {
                 p.x = screenW() - width - dp(8f)
                 alpha = 1f
                 collapsed = false
                 try { wm.updateViewLayout(this, p) } catch (_: Exception) {}
-            } else {
-                val i = Intent(this@FloatingButtonService, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                try { startActivity(i) } catch (_: Exception) {}
+                return
             }
+            try { tapListener?.invoke() } catch (_: Exception) {}
+        }
+
+        private fun launchApp() {
+            val i = Intent(this@FloatingButtonService, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            try { startActivity(i) } catch (_: Exception) {}
         }
 
         private fun snapToEdge() {
@@ -141,5 +165,12 @@ class FloatingButtonService : Service() {
         super.onDestroy()
         ball?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         ball = null
+        if (instance === this) instance = null
+    }
+
+    companion object {
+        var instance: FloatingButtonService? = null
+        var tapListener: (() -> Unit)? = null
+        private val mainHandler = Handler(Looper.getMainLooper())
     }
 }

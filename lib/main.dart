@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'file_open.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -112,6 +113,9 @@ class DevicePageState extends State<DevicePage>
   bool _recording = false;
   bool _sessionActive = false;
   bool _speaking = false;
+  static const _fabCh = MethodChannel('com.cockpit/cockpit/fab');
+  static const _fabEv = EventChannel('com.cockpit/cockpit/fab_events');
+  StreamSubscription<dynamic>? _fabSub;
   late final AnimationController _pulse;
   // 前台/后台跟踪：后台时 AI 一轮完成走系统通知。
   bool _foreground = true;
@@ -156,6 +160,9 @@ class DevicePageState extends State<DevicePage>
     if (_cfgToken.isNotEmpty) _token.text = _cfgToken;
     _watcher = NetworkWatcher(onReconnect: _netReconnect)..start();
     NotifService.instance.init();
+    _fabSub = _fabEv.receiveBroadcastStream().listen((e) {
+      if (e == 'tap' && mounted) _toggleTalk();
+    });
     // 顶部运行态由 ws agent_status 帧驱动（core 状态变化时推）；重连回灌由 _loadAgent 覆盖。不再轮询。
     _load();
   }
@@ -313,6 +320,7 @@ class DevicePageState extends State<DevicePage>
       if (cli.state == ConnState.online && _agent == null && !_agentLoading) {
         _loadAgent(forceHistory: true);
       }
+      _pushFabPhase();
       // 一轮完成（running→idle）且 App 在后台：发系统通知提醒主公。
       final run = cli.agentRunStatus.trim().toLowerCase();
       debugPrint('[NOTIF] run=$run last=$_lastRunStatus fg=$_foreground');
@@ -714,6 +722,7 @@ class DevicePageState extends State<DevicePage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _watcher?.dispose();
+    _fabSub?.cancel();
     _pulse.dispose();
     _sub?.cancel();
     _client?.dispose();

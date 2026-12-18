@@ -121,7 +121,7 @@ class IotDeviceClient {
   StreamSubscription<dynamic>? _callSub;
 
   /// 连续对话：true = 静音自动收束 + 答完自动续听（对齐 ESP32）
-  bool continuous = true;
+  bool continuous = false;
   /// 连续会话是否开启（用户点麦克风开、再点关；关后不再采集）
   bool sessionActive = false;
   StreamSubscription<Uint8List>? _recSub;

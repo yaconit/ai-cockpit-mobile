@@ -30,6 +30,7 @@ class MainActivity : FlutterActivity() {
 
     // 通话状态监听：原生 TelephonyCallback 把 IDLE/RINGING/OFFHOOK 推给 Dart。
     private var callSink: EventChannel.EventSink? = null
+    private var fabSink: EventChannel.EventSink? = null
     private var telephonyCallback: Any? = null
 
     // 原生选任意文件（零依赖）：ACTION_OPEN_DOCUMENT 选中后 copy 到 cache 返回真实路径。
@@ -232,6 +233,11 @@ class MainActivity : FlutterActivity() {
                         result.error("fab_failed", e.message, null)
                     }
                 }
+                "setPhase" -> {
+                    val phase = call.argument<String>("phase") ?: ""
+                    FloatingButtonService.instance?.setPhase(phase)
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -246,6 +252,22 @@ class MainActivity : FlutterActivity() {
                 override fun onCancel(arguments: Any?) {
                     unregisterCallMonitor()
                     callSink = null
+                }
+            }
+        )
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, FAB_EVENT_CHANNEL).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    fabSink = events
+                    FloatingButtonService.tapListener = {
+                        runOnUiThread { try { fabSink?.success("tap") } catch (_: Exception) {} }
+                    }
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    FloatingButtonService.tapListener = null
+                    fabSink = null
                 }
             }
         )
@@ -615,6 +637,7 @@ class MainActivity : FlutterActivity() {
         private const val SIM_CHANNEL = "com.cockpit/cockpit/sim"
         private const val PHONE_CHANNEL = "com.cockpit/cockpit/phone"
         private const val FAB_CHANNEL = "com.cockpit/cockpit/fab"
+        private const val FAB_EVENT_CHANNEL = "com.cockpit/cockpit/fab_events"
         private const val CALL_EVENT_CHANNEL = "com.cockpit/cockpit/call_events"
         private const val VPN_REQ = 0x5c01
         private const val REQ_PICK_FILE = 0x5c02

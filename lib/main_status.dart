@@ -2,6 +2,18 @@ part of 'main.dart';
 
 // 顶部运行态/连接态展示与周期刷新（拆出仅为控制 main.dart 行数，行为不变）。
 extension MainStatus on DevicePageState {
+  void _pushFabPhase() {
+    final p = switch (phase) {
+      Phase.listening => 'listening',
+      Phase.speaking => 'speaking',
+      Phase.thinking => 'thinking',
+      Phase.offline => 'offline',
+      Phase.connecting => 'connecting',
+      Phase.online => 'online',
+    };
+    try { DevicePageState._fabCh.invokeMethod('setPhase', {'phase': p}); } catch (_) {}
+  }
+
   Phase get phase {
     if (_state == ConnState.offline || _state == ConnState.idle) return Phase.offline;
     if (_state == ConnState.connecting) return Phase.connecting;
