@@ -27,6 +27,7 @@ class SettingsPage extends StatelessWidget {
           _tile(context, Icons.qr_code_scanner, '扫码绑定', '扫描配网码连接网关', () => chat()?.openScan()),
           _tile(context, Icons.hub_outlined, '隧道管理', '查看/重连外网隧道', () => chat()?.openTunnel()),
           _MutedTile(chat: chat),
+          const _FabTile(),
           const _SimTile(),
           const _ThemeTile(),
         ],
@@ -187,6 +188,43 @@ class _ThemeTile extends StatelessWidget {
       ),
     );
     if (sel != null) await setThemeMode(sel);
+  }
+}
+
+class _FabTile extends StatefulWidget {
+  const _FabTile();
+  @override
+  State<_FabTile> createState() => _FabTileState();
+}
+
+class _FabTileState extends State<_FabTile> {
+  static const _fab = MethodChannel('com.cockpit/cockpit/fab');
+  bool _on = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = Theme.of(context).colorScheme.onSurface;
+    return ListTile(
+      leading: Icon(Icons.touch_app, color: kSeed),
+      title: Text('悬浮球', style: TextStyle(fontSize: 15, color: fg)),
+      subtitle: Text('常驻悬浮按钮，点它唤回驾驶舱；拖到边缘可隐藏', style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
+      trailing: Transform.scale(
+        scale: 0.8,
+        child: Switch(
+          value: _on,
+          activeColor: kSeed,
+          onChanged: (on) async {
+            if (on) {
+              final ok = await _fab.invokeMethod<bool>('show') ?? false;
+              if (!ok) return;
+            } else {
+              await _fab.invokeMethod<bool>('hide');
+            }
+            setState(() => _on = on);
+          },
+        ),
+      ),
+    );
   }
 }
 

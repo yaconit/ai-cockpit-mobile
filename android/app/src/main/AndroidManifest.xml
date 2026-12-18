@@ -73,6 +73,9 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="keep gateway websocket alive for cockpit" />
         </service>
+        <service
+            android:name=".FloatingButtonService"
+            android:exported="false" />
         <receiver
             android:name=".SmsReceiver"
             android:exported="true">

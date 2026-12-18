@@ -206,6 +206,36 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, FAB_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "show" -> {
+                    if (!android.provider.Settings.canDrawOverlays(this)) {
+                        try {
+                            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: Exception) {}
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        startService(Intent(this, FloatingButtonService::class.java))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("fab_failed", e.message, null)
+                    }
+                }
+                "hide" -> {
+                    try {
+                        stopService(Intent(this, FloatingButtonService::class.java))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("fab_failed", e.message, null)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, CALL_EVENT_CHANNEL).setStreamHandler(
             object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
@@ -584,6 +614,7 @@ class MainActivity : FlutterActivity() {
         const val CHANNEL = "com.cockpit/cockpit/tsnet"
         private const val SIM_CHANNEL = "com.cockpit/cockpit/sim"
         private const val PHONE_CHANNEL = "com.cockpit/cockpit/phone"
+        private const val FAB_CHANNEL = "com.cockpit/cockpit/fab"
         private const val CALL_EVENT_CHANNEL = "com.cockpit/cockpit/call_events"
         private const val VPN_REQ = 0x5c01
         private const val REQ_PICK_FILE = 0x5c02
