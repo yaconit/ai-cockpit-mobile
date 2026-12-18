@@ -3,11 +3,19 @@ package com.cockpit.cockpit_mobile
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 // 手机操控无障碍服务：读屏 dump + 注入点击/滑动 + 输入文本 + 返回/主页/最近键 + 启动 App。
 // 实例经 companion 暴露给 MainActivity 的 MethodChannel（AccessibilityService 是独立组件，
@@ -106,5 +114,37 @@ class CockpitAccessibilityService : AccessibilityService() {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         startActivity(intent)
         return true
+    }
+
+    // 截全屏（无障碍 takeScreenshot，API 30+，无需投屏授权）。存 cache JPEG，返回绝对路径；失败返回 null。
+    fun screenshot(): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val latch = CountDownLatch(1)
+        val bmpRef = AtomicReference<Bitmap?>(null)
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(screenshot: ScreenshotResult) {
+                    try {
+                        val hw = Bitmap.wrapHardwareBuffer(screenshot.hardwareBuffer, screenshot.colorSpace)
+                        bmpRef.set(hw?.copy(Bitmap.Config.ARGB_8888, false))
+                    } catch (_: Exception) {}
+                    latch.countDown()
+                }
+                override fun onFailure(errorCode: Int) {
+                    latch.countDown()
+                }
+            })
+        } catch (_: Exception) {
+            return null
+        }
+        if (!latch.await(3, TimeUnit.SECONDS)) return null
+        val bmp = bmpRef.get() ?: return null
+        val out = File(cacheDir, "screenshot_${System.currentTimeMillis()}.jpg")
+        return try {
+            FileOutputStream(out).use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+            out.absolutePath
+        } catch (_: Exception) {
+            null
+        }
     }
 }

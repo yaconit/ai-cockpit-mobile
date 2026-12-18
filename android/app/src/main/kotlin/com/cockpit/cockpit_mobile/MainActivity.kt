@@ -296,6 +296,7 @@ class MainActivity : FlutterActivity() {
                 "home" -> result.success(svc.pressHome())
                 "recents" -> result.success(svc.pressRecents())
                 "launchApp" -> result.success(svc.launchApp(call.argument<String>("pkg") ?: ""))
+                "screenshot" -> result.success(svc.screenshot())
                 else -> result.notImplemented()
             }
         }

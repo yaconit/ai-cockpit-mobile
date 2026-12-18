@@ -191,6 +191,23 @@ extension IotCmd on IotDeviceClient {
         }
         break;
       }
+      case 'phone_screenshot': {
+        try {
+          final ch = const MethodChannel('com.cockpit/cockpit/phone');
+          final path = await ch.invokeMethod<String>('screenshot');
+          if (path == null) {
+            ok = false; detail = 'screenshot_failed: null (a11y off or API<30)';
+          } else {
+            final bytes = File(path).readAsBytesSync();
+            final err = await sendImage(bytes);
+            if (err != null) { ok = false; detail = 'screenshot_sent_failed: $err'; }
+            else detail = 'screenshot sent';
+          }
+        } catch (e) {
+          ok = false; detail = 'phone_screenshot_failed: $e';
+        }
+        break;
+      }
       default:
         ok = false;
         detail = 'unsupported op $op';
