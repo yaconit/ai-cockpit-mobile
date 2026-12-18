@@ -117,12 +117,16 @@ class CockpitAccessibilityService : AccessibilityService() {
     }
 
     // 截全屏（无障碍 takeScreenshot，API 30+，无需投屏授权）。存 cache JPEG，返回绝对路径；失败返回 null。
+    // callback 必须用非主线程 executor：screenshot() 在主线程被 MethodChannel 调用并 latch.await，
+    // 若 callback 排主线程则永远等不到回调（自等）→ 必超时返回 null。
+    private val shotExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+
     fun screenshot(): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         val latch = CountDownLatch(1)
         val bmpRef = AtomicReference<Bitmap?>(null)
         try {
-            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+            takeScreenshot(Display.DEFAULT_DISPLAY, shotExecutor, object : TakeScreenshotCallback {
                 override fun onSuccess(screenshot: ScreenshotResult) {
                     try {
                         val hw = Bitmap.wrapHardwareBuffer(screenshot.hardwareBuffer, screenshot.colorSpace)
