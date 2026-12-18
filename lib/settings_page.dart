@@ -27,7 +27,7 @@ class SettingsPage extends StatelessWidget {
           _tile(context, Icons.qr_code_scanner, '扫码绑定', '扫描配网码连接网关', () => chat()?.openScan()),
           _tile(context, Icons.hub_outlined, '隧道管理', '查看/重连外网隧道', () => chat()?.openTunnel()),
           _MutedTile(chat: chat),
-          const _FabTile(),
+          _FabTile(chat: chat),
           const _SimTile(),
           const _ThemeTile(),
         ],
@@ -192,7 +192,8 @@ class _ThemeTile extends StatelessWidget {
 }
 
 class _FabTile extends StatefulWidget {
-  const _FabTile();
+  const _FabTile({required this.chat});
+  final DevicePageState? Function() chat;
   @override
   State<_FabTile> createState() => _FabTileState();
 }
@@ -220,6 +221,7 @@ class _FabTileState extends State<_FabTile> {
             } else {
               await _fab.invokeMethod<bool>('hide');
             }
+            widget.chat()?.setFabOn(on);
             setState(() => _on = on);
           },
         ),

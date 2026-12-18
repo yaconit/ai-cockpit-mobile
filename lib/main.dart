@@ -119,6 +119,7 @@ class DevicePageState extends State<DevicePage>
   late final AnimationController _pulse;
   // 前台/后台跟踪：后台时 AI 一轮完成走系统通知。
   bool _foreground = true;
+  bool _fabOn = false; // 悬浮球是否开启：开着时即使 App 在后台也照常语音播报。
   String _lastRunStatus = '';
 
   // 内置 P2P 组网（tsnet）：用户自填 controlUrl/authKey（Keystore），按网关地址 ip:port 入网 + 本地回环转发。
@@ -582,11 +583,16 @@ class DevicePageState extends State<DevicePage>
 
   bool ttsMutedState() => _ttsMuted;
 
-  // 有效静音 = 用户按钮静音 || 会话未激活 || App 在后台。任一成立即发 mute on，网关不合成不推 PCM。
-  // 播报只在「打开该会话 + 播报按钮开 + App 前台」三条件都满足时才推。
+  // 有效静音 = 用户按钮静音 || 会话未激活 || (App 在后台且未开实时对话且未开悬浮球)。任一成立即发 mute on，网关不合成不推 PCM。
+  // 开悬浮球或开实时对话时（App 在后台）仍照常播报。
   void _applyMute() {
-    final eff = _ttsMuted || !_chatActive || !_foreground;
+    final eff = _ttsMuted || !_chatActive || (!_foreground && !_sessionActive && !_fabOn);
     _client?.setMuted(eff);
+  }
+
+  void setFabOn(bool on) {
+    _fabOn = on;
+    _applyMute();
   }
 
   // shell 通知会话页激活/退出（进聊天页 true，离开/切走 false）。
