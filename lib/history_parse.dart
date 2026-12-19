@@ -18,12 +18,19 @@ List<ChatItem> parseHistoryRows(
   final out = <ChatItem>[];
   for (final r in rows) {
     final role = (r['role'] ?? '').toString();
-    if (role != 'user' && role != 'assistant') continue;
+    if (role != 'user' && role != 'assistant' && role != 'summary') continue;
     final content = (r['content'] ?? '').toString();
     final isUser = role == 'user';
     final rseq = (r['seq'] as num?)?.toInt() ?? -1;
     final rts = _parseTsMs(r['ts']);
     final images = (r['images'] as List?)?.whereType<Map>().toList() ?? const [];
+    // 上下文压缩摘要（role=summary）：core 压缩后重写 JSONL 落一条 summary 行，PC 显「压缩摘要」标签。
+    // 移动端渲染成一条带标识的左气泡，与 PC 对齐（之前只认 user/assistant 致 summary 被跳过看不到）。
+    if (role == 'summary') {
+      final cleaned = content.replaceAll(_imgMark, '').trim();
+      if (cleaned.isNotEmpty) _emitText('【上下文压缩摘要】\n$cleaned', false, out, rseq, rts, mediaUrl);
+      continue;
+    }
     if (images.isEmpty) {
       final cleaned = content.replaceAll(_imgMark, '').trim();
       _emitText(cleaned, isUser, out, rseq, rts, mediaUrl);
