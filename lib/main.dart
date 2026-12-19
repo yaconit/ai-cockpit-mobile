@@ -552,6 +552,11 @@ class DevicePageState extends State<DevicePage>
     // 不 abort：移动端不中断推理。suppressTurn 用 _turnAborted（reply_end 不复位）跨切走/切回仍生效。
     _client?.stopSpeaking();
     _client?.suppressTurn();
+    // 切会话=新边界：复位压缩态。compacting 是设备级残留，core 转推 compacting 按会话过滤，
+    // 切到 B 后不会再推 A 的 compacting on，但也不会主动推 B 的 off（除非 B 也压缩）。
+    // 不复位会把 A 会话的「压缩中」带到 B。新会话默认非压缩中，等 core 真推 B 的 on 再置。
+    _client?.compacting = false;
+    _compacting = false;
     // 切会话=新边界：复位思考态。core 的 think on=1/on=0 按设备推，复用同一 client 切员工时
     // 上一员工残留的 thinking=true 会带过来，致新员工顶部误显「思考中」。
     _client?.thinking = false;
