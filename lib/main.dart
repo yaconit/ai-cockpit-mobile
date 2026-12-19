@@ -388,6 +388,11 @@ class DevicePageState extends State<DevicePage>
   Future<void> _loadHistory(AgentApi api, {bool force = false, bool replace = false, String sessionId = ''}) async {
     // 缓存 key：非主会话用 sessionId，主会话用 agent:<id>。缓存原始 rows，切回同一会话时秒开。
     final cacheKey = sessionId.isNotEmpty ? sessionId : 'agent:${_agent?.id ?? _openAgentId}';
+    // 发起时快照当前打开的会话：异步 fetch 返回后若已切走（_openSessionId/_openAgentId 变了），
+    // 丢弃不落地，防旧会话历史写进新会话（串会话竞态）。
+    final reqSid = _openSessionId;
+    final reqAgent = _openAgentId;
+    bool stillCurrent() => _openSessionId == reqSid && _openAgentId == reqAgent;
     // replace=true（切员工/切项目）：先清空旧员工气泡（消除窜台），空窗期显「加载中…」占位（消除空白闪烁）。
     if (replace) {
       final cached = _histCache[cacheKey];
@@ -400,6 +405,7 @@ class DevicePageState extends State<DevicePage>
           final inc = sessionId.isNotEmpty
               ? await api.sessionHistory(sessionId, since: maxSeq)
               : await api.history(since: maxSeq);
+          if (!stillCurrent()) return;
           if (inc.isNotEmpty) {
             final merged = [...cached, ...inc];
             _histCache[cacheKey] = merged;
@@ -417,6 +423,7 @@ class DevicePageState extends State<DevicePage>
     try {
       // sessionId 非空=非主会话（心跳/任务/定时）：按 sid 拉历史；否则拉当前绑定员工主会话。
       final rows = sessionId.isNotEmpty ? await api.sessionHistory(sessionId) : await api.history();
+      if (!stillCurrent()) return;
       _histCache[cacheKey] = rows;
       _client?.loadHistory(rows, force: force, replace: replace);
     } catch (_) {}
