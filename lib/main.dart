@@ -306,6 +306,9 @@ class DevicePageState extends State<DevicePage>
         // 若直接落 offline 会闪「已绑定，连接失败」误导。_connect 在途时保持 connecting。
         _state = (_connecting && cli.state == ConnState.offline) ? ConnState.connecting : cli.state;
         _thinking = cli.thinking;
+        // 压缩结束（compacting true→false）：core 压缩会重写 JSONL、行号从 0 重排，本地缓存的旧行号水位作废，
+        // 下次切进来按旧水位增量拉会拉不到新数据。清缓存强制下次走全量重拉。
+        if (_compacting && !cli.compacting) _histCache.clear();
         _compacting = cli.compacting;
         _recording = cli.recording;
         _sessionActive = cli.sessionActive;
