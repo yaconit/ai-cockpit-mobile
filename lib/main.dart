@@ -70,7 +70,7 @@ class CockpitMobileApp extends StatelessWidget {
 }
 
 class DevicePage extends StatefulWidget {
-  const DevicePage({super.key, this.fromList = false, this.onBack, this.onAgentsChanged, this.onProjectSwitch, this.onSessionsChanged});
+  const DevicePage({super.key, this.fromList = false, this.onBack, this.onAgentsChanged, this.onProjectSwitch, this.onSessionsChanged, this.onConnected});
   // fromList=true：从员工列表进入。连接引导页（扫码配网）只在 App 启动时弹，
   // 这里连不上只显示连接状态 + 返回，不再弹扫码引导。
   final bool fromList;
@@ -82,6 +82,8 @@ class DevicePage extends StatefulWidget {
   // onSessionsChanged：新建会话后主动通知壳层刷新会话列表（否则列表缓存旧 sessionId，
   // 退出再点进来带旧 id 又拉旧历史）。
   final VoidCallback? onSessionsChanged;
+  // onConnected：隧道/连接就绪后通知壳层刷新会话列表（会话页 initState 太早会误报「尚未配网」）。
+  final VoidCallback? onConnected;
   @override
   State<DevicePage> createState() => DevicePageState();
 }
@@ -287,6 +289,9 @@ class DevicePageState extends State<DevicePage>
     debugPrint('[NETSW] _connect fwd=$fwd reqHost=$reqHost:$reqPort');
     _liveHost = fwd?.$1 ?? reqHost;
     _livePort = fwd?.$2 ?? reqPort;
+    // 隧道/连接就绪：通知壳层刷新会话列表。会话页 initState 太早（隧道未连上）会误报「尚未配网」，
+    // 连上后必须主动刷一次，否则停在误报页不自动恢复。
+    widget.onConnected?.call();
     // ws/HTTP 鉴权统一走网关本地 id+token（配网码下发，存 Keystore），与局域网直连同一套。
     _log('connect host=$_liveHost:$_livePort id=${_id.text.trim()} tokenSet=${_token.text.isNotEmpty}');
     final c = IotDeviceClient(
