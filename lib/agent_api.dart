@@ -359,6 +359,7 @@ class ProjectInfo {
     this.presence = '',
     this.createdAt = '',
     this.updatedAt = '',
+    this.activatedAt = '',
   });
 
   final int id;
@@ -369,6 +370,8 @@ class ProjectInfo {
   final String presence;
   final String createdAt;
   final String updatedAt;
+  // 激活时间（core projects.activated_at，serde 名 activatedAt）：项目列表按此逆序排。
+  final String activatedAt;
 
   static ProjectInfo fromJson(Map<String, dynamic> v) {
     return ProjectInfo(
@@ -380,6 +383,7 @@ class ProjectInfo {
       presence: (v['presence'] ?? '').toString(),
       createdAt: (v['createdAt'] ?? v['created_at'] ?? '').toString(),
       updatedAt: (v['updatedAt'] ?? v['updated_at'] ?? '').toString(),
+      activatedAt: (v['activatedAt'] ?? v['activated_at'] ?? '').toString(),
     );
   }
 }
