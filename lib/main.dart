@@ -394,8 +394,10 @@ class DevicePageState extends State<DevicePage>
 
   // 拉取当前员工主会话历史并灌进气泡（切员工/重连后恢复上下文）。
   Future<void> _loadHistory(AgentApi api, {bool force = false, bool replace = false, String sessionId = ''}) async {
-    // 缓存 key：非主会话用 sessionId，主会话用 agent:<id>。缓存原始 rows，切回同一会话时秒开。
-    final cacheKey = sessionId.isNotEmpty ? sessionId : 'agent:${_agent?.id ?? _openAgentId}';
+    // 缓存 key：非主会话用 sessionId（全局唯一，跨项目不撞）；主会话用 agent:<id> + 项目名。
+    // 主会话 sessionId 常为空，仅用 agent:<id> 会在「全部项目」下跨项目撞 key（同一员工不同项目是不同会话）
+    // → 切到另一项目的同一员工秒开命中上个项目会话缓存 = 串会话。加项目名隔离。
+    final cacheKey = sessionId.isNotEmpty ? sessionId : 'agent:${_agent?.id ?? _openAgentId}|$_curProject';
     // 发起时快照当前打开的会话：异步 fetch 返回后若已切走（_openSessionId/_openAgentId 变了），
     // 丢弃不落地，防旧会话历史写进新会话（串会话竞态）。
     final reqSid = _openSessionId;
