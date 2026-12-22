@@ -228,6 +228,33 @@ class _ChatAreaState extends State<ChatArea> {
             },
           ),
         ),
+        if (widget.onRefresh != null)
+          Positioned(
+            top: 4,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(
+              child: AnimatedOpacity(
+                opacity: _refreshing ? 1 : (_pullPx > 6 ? 0.85 : 0),
+                duration: const Duration(milliseconds: 140),
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      shape: BoxShape.circle,
+                      boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 6, offset: const Offset(0, 2))],
+                    ),
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: widget.seed),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (!_stickToBottom)
           Positioned(
             right: 4,
