@@ -432,7 +432,14 @@ class DevicePageState extends State<DevicePage>
     }
     try {
       // sessionId 非空=非主会话（心跳/任务/定时）：按 sid 拉历史；否则拉当前绑定员工主会话。
-      final rows = sessionId.isNotEmpty ? await api.sessionHistory(sessionId) : await api.history();
+      // 失败重试一次：瞬时网络/网关抖动时静默吞错会导致「回前台/切会话不拉新消息」，补一次。
+      List<Map<String, dynamic>> rows;
+      try {
+        rows = sessionId.isNotEmpty ? await api.sessionHistory(sessionId) : await api.history();
+      } catch (_) {
+        await Future.delayed(const Duration(milliseconds: 600));
+        rows = sessionId.isNotEmpty ? await api.sessionHistory(sessionId) : await api.history();
+      }
       if (!stillCurrent()) return;
       _histCache[cacheKey] = rows;
       _client?.loadHistory(rows, force: force, replace: replace);
@@ -749,7 +756,8 @@ class DevicePageState extends State<DevicePage>
       debugPrint('[LIFE] resumed recording=${c.recording} state=${c.state} connecting=$_connecting');
       // HTTP 补历史与 ws/录音无关，无条件先拉（后台期间网关侧新产生的消息）。
       // 不能放在 recording 判断之后：录音态卡 true 会连带挡掉补历史，回前台看不到最新消息。
-      _loadHistory(_mkApi(), force: true);
+      // 带当前打开会话 id：回前台可能正在切会话，不带 sessionId 会拉默认主会话而非当前会话 → 新消息不显。
+      _loadHistory(_mkApi(), force: true, sessionId: _openSessionId);
       // 录音中（连续实时会话活跃）不重建 ws（避免打断录音）。
       if (c.recording) return;
       // 回前台一律强制重建连接：后台会挂起 Dart Timer，lastRxMs 停在后台前时刻，
