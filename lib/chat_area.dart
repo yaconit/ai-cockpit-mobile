@@ -187,19 +187,20 @@ class _ChatAreaState extends State<ChatArea> {
               }
             }
             // 上拉刷新：贴底后继续上拖——到底后拖拽走 OverscrollNotification（过界）。
-            // 累计 overscroll 超阈值即触发；未达阈值松手即清零。
+            // 累计超阈值只置「待刷新」（显「松开立即刷新」），松手(ScrollEnd)才真刷新，同微信小程序。
             if (widget.onRefresh != null && !_refreshing) {
               if (n is OverscrollNotification && _scroll.hasClients) {
                 final atBottom = _scroll.position.pixels >= _scroll.position.maxScrollExtent - 40;
                 if (atBottom && n.overscroll > 0) {
                   _pullPx += n.overscroll;
+                  debugPrint('[PULLUP] overscroll=${n.overscroll} acc=$_pullPx');
                   if (mounted) setState(() {});
-                  if (_pullPx >= 45) { _pullPx = 0; _triggerRefresh(); }
                 } else if (!atBottom && _pullPx > 0) {
                   if (mounted) setState(() => _pullPx = 0);
                 }
               } else if (n is ScrollEndNotification) {
-                if (_pullPx >= 45) { _pullPx = 0; _triggerRefresh(); }
+                // 松手：拖够→刷新；不够→回退。
+                if (_pullPx >= 55) { _pullPx = 0; _triggerRefresh(); }
                 else if (_pullPx > 0 && mounted) setState(() => _pullPx = 0);
               }
             }
@@ -232,25 +233,36 @@ class _ChatAreaState extends State<ChatArea> {
         ),
         if (widget.onRefresh != null)
           Positioned(
-            bottom: 8,
+            bottom: 12,
             left: 0,
             right: 0,
             child: IgnorePointer(
               child: AnimatedOpacity(
-                opacity: _refreshing ? 1 : (_pullPx > 4 ? 0.9 : 0),
+                opacity: _refreshing ? 1 : (_pullPx > 4 ? 1 : 0),
                 duration: const Duration(milliseconds: 140),
                 child: Center(
-                  child: Material(
-                    elevation: 3,
-                    shape: const CircleBorder(),
-                    color: Theme.of(context).colorScheme.surface,
-                    child: Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2.5, color: widget.seed),
-                      ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 6, offset: const Offset(0, 2))],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_refreshing)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2, color: widget.seed)),
+                          ),
+                        Text(
+                          _refreshing
+                              ? '正在刷新…'
+                              : (_pullPx >= 55 ? '松开立即刷新' : '上拉刷新'),
+                          style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface),
+                        ),
+                      ],
                     ),
                   ),
                 ),
