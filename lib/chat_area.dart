@@ -191,7 +191,7 @@ class _ChatAreaState extends State<ChatArea> {
                 if (n.dragDetails != null) {
                   final d = n.scrollDelta ?? 0;
                   if (d < 0) _pullPx += -d; // 仅上滑（scrollDelta 为负）累计下拉距离
-                  if (_pullPx > 40) { _pullPx = 0; _triggerRefresh(); }
+                  if (_pullPx > 24) { _pullPx = 0; _triggerRefresh(); }
                 } else if (n is ScrollEndNotification && _scroll.hasClients) {
                   // 甩动到底（dragDetails=null 的惯性滚动收尾）：仍贴底则直接触发，免慢拖。
                   final atB = _scroll.position.pixels >= _scroll.position.maxScrollExtent - 40;
@@ -230,25 +230,25 @@ class _ChatAreaState extends State<ChatArea> {
         ),
         if (widget.onRefresh != null)
           Positioned(
-            top: 4,
+            bottom: 8,
             left: 0,
             right: 0,
             child: IgnorePointer(
               child: AnimatedOpacity(
-                opacity: _refreshing ? 1 : (_pullPx > 6 ? 0.85 : 0),
+                opacity: _refreshing ? 1 : (_pullPx > 4 ? 0.9 : 0),
                 duration: const Duration(milliseconds: 140),
                 child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surface,
-                      shape: BoxShape.circle,
-                      boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 6, offset: const Offset(0, 2))],
-                    ),
-                    child: SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: widget.seed),
+                  child: Material(
+                    elevation: 3,
+                    shape: const CircleBorder(),
+                    color: Theme.of(context).colorScheme.surface,
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.5, color: widget.seed),
+                      ),
                     ),
                   ),
                 ),
