@@ -30,6 +30,9 @@ class SessionListPage extends StatefulWidget {
 }
 
 class SessionListPageState extends State<SessionListPage> {
+  // 会话列表滚动控制：滚动超一屏浮出「回到顶部刷新」按钮（触底后朝上走时手动更新列表）。
+  final ScrollController _scroll = ScrollController();
+  bool _scrolledDown = false;
   List<RecentSession> _sessions = const [];
   List<AgentInfo> _agents = const [];
   bool _loading = true;
@@ -53,6 +56,7 @@ class SessionListPageState extends State<SessionListPage> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     _q.dispose();
     super.dispose();
   }
@@ -236,6 +240,15 @@ class SessionListPageState extends State<SessionListPage> {
             tooltip: _searching ? '关闭搜索' : '搜索',
           ),
           IconButton(onPressed: _load, icon: const Icon(Icons.refresh), tooltip: '刷新'),
+          IconButton(
+            onPressed: () async {
+              _scroll.jumpTo(0);
+              await _load();
+              if (mounted) setState(() {});
+            },
+            icon: const Icon(Icons.vertical_align_top),
+            tooltip: '更新列表',
+          ),
         ],
       ),
       body: _loading
@@ -252,10 +265,21 @@ class SessionListPageState extends State<SessionListPage> {
                       return RefreshIndicator(
                         color: kSeed,
                         onRefresh: _load,
-                        child: ListView.builder(
-                          itemExtent: 64,
-                          itemCount: list.length,
-                          itemBuilder: (_, i) {
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: (n) {
+                            if (n is ScrollUpdateNotification || n is ScrollEndNotification) {
+                              final d = _scroll.hasClients && _scroll.offset > 400;
+                              if (d != _scrolledDown) setState(() => _scrolledDown = d);
+                            }
+                            return false;
+                          },
+                          child: Stack(
+                            children: [
+                              ListView.builder(
+                                controller: _scroll,
+                                itemExtent: 64,
+                                itemCount: list.length,
+                                itemBuilder: (_, i) {
                             final s = list[i];
                           if (s.isGroup) {
                             final name = _groupName(s);
@@ -305,6 +329,26 @@ class SessionListPageState extends State<SessionListPage> {
                             onDelete: () => _deleteSession(s),
                           );
                         },
+                              ),
+                              if (_scrolledDown)
+                                Positioned(
+                                  right: 16,
+                                  bottom: 24,
+                                  child: FloatingActionButton.small(
+                                    heroTag: 'sess_back_top',
+                                    backgroundColor: kSeed,
+                                    foregroundColor: Colors.white,
+                                    onPressed: () async {
+                                      _scroll.jumpTo(0);
+                                      await _load();
+                                      if (mounted) setState(() {});
+                                    },
+                                    tooltip: '更新列表',
+                                    child: const Icon(Icons.refresh),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       );
                     }),
