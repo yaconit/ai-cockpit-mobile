@@ -176,30 +176,32 @@ class _ChatAreaState extends State<ChatArea> {
       children: [
         NotificationListener<ScrollNotification>(
           onNotification: (n) {
-            if (n is ScrollUpdateNotification && _scroll.hasClients) {
+            if (!_scroll.hasClients) return false;
+            if (n is ScrollUpdateNotification) {
               final atBottom = _scroll.position.pixels >= _scroll.position.maxScrollExtent - 40;
-              // 只要当前不在底部就解除 stick（不限 dragDetails）：快速上滑 fling 抬手后惯性
-              // 滚动 dragDetails=null，旧逻辑不更新判定致 _stickToBottom 残留 true → 新气泡拉底抖动。
-              // 仅手指主动拖回底部才重新 stick（避免新气泡 jumpTo 自身触发的通知误置）。
               if (!atBottom) {
                 if (_stickToBottom) setState(() => _stickToBottom = false);
+                if (n.dragDetails != null) _pullPx = 0;
               } else if (n.dragDetails != null) {
                 if (!_stickToBottom) setState(() => _stickToBottom = true);
               }
-              // 上拉刷新：到底后继续上滑——拖拽累计超阈值即触发，或甩动(fling)到底即触发。
-              if (atBottom && widget.onRefresh != null && !_refreshing) {
-                if (n.dragDetails != null) {
-                  final d = n.scrollDelta ?? 0;
-                  if (d < 0) _pullPx += -d; // 仅上滑（scrollDelta 为负）累计下拉距离
-                  if (_pullPx > 24) { _pullPx = 0; _triggerRefresh(); }
-                } else if (n is ScrollEndNotification && _scroll.hasClients) {
-                  // 甩动到底（dragDetails=null 的惯性滚动收尾）：仍贴底则直接触发，免慢拖。
-                  final atB = _scroll.position.pixels >= _scroll.position.maxScrollExtent - 40;
-                  if (atB) { _pullPx = 0; _triggerRefresh(); }
+            }
+            // 上拉刷新：贴底后继续上拖——到底后拖拽走 OverscrollNotification（过界）。
+            // 累计 overscroll 超阈值即触发；未达阈值松手即清零。
+            if (widget.onRefresh != null && !_refreshing) {
+              if (n is OverscrollNotification && _scroll.hasClients) {
+                final atBottom = _scroll.position.pixels >= _scroll.position.maxScrollExtent - 40;
+                if (atBottom && n.overscroll > 0) {
+                  _pullPx += n.overscroll;
+                  if (mounted) setState(() {});
+                  if (_pullPx >= 45) { _pullPx = 0; _triggerRefresh(); }
+                } else if (!atBottom && _pullPx > 0) {
+                  if (mounted) setState(() => _pullPx = 0);
                 }
+              } else if (n is ScrollEndNotification) {
+                if (_pullPx >= 45) { _pullPx = 0; _triggerRefresh(); }
+                else if (_pullPx > 0 && mounted) setState(() => _pullPx = 0);
               }
-              // 拖拽离开底部时清零累计，防跨次误触。
-              if (!atBottom && n.dragDetails != null) _pullPx = 0;
             }
             return false;
           },
