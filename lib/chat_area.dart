@@ -20,6 +20,7 @@ class ChatArea extends StatefulWidget {
     required this.askAI,
     this.avatarBuilder,
     this.speaking = false,
+    this.onRefresh,
   });
 
   final List<ChatItem> items;
@@ -33,6 +34,8 @@ class ChatArea extends StatefulWidget {
   final Widget Function(ChatItem)? avatarBuilder;
   // 语音播报进行中：为 true 时不拉底（只居中当前高亮气泡），避免新气泡产生把页面拉底又跳回致抖动。
   final bool speaking;
+  // 上拉刷新（到底后继续上滑触发）：重拉当前会话历史。null=不提供刷新（如群聊页暂不接）。
+  final Future<void> Function()? onRefresh;
 
   @override
   State<ChatArea> createState() => _ChatAreaState();
@@ -46,11 +49,26 @@ class _ChatAreaState extends State<ChatArea> {
   // 播报高亮气泡居中：给当前高亮气泡挂 key，高亮变化时 ensureVisible 居中。
   final GlobalKey _hlKey = GlobalKey();
   int _lastHlIndex = -1;
+  // 上拉刷新状态：到底后继续上滑触发 onRefresh 重拉历史，_refreshing 期间显指示器防重入。
+  bool _refreshing = false;
+  double _pullPx = 0;
 
   @override
   void dispose() {
     _scroll.dispose();
     super.dispose();
+  }
+
+  // 上拉刷新：到底后继续上滑触发，重拉当前会话历史，期间显指示器防重入。
+  Future<void> _triggerRefresh() async {
+    if (_refreshing || widget.onRefresh == null) return;
+    setState(() => _refreshing = true);
+    try {
+      await widget.onRefresh!();
+    } finally {
+      _pullPx = 0;
+      if (mounted) setState(() => _refreshing = false);
+    }
   }
 
   // 微信式时间分隔：与上一条间隔 >5 分钟才在该条上方插居中时间；第一条不显示。
@@ -168,6 +186,15 @@ class _ChatAreaState extends State<ChatArea> {
               } else if (n.dragDetails != null) {
                 if (!_stickToBottom) setState(() => _stickToBottom = true);
               }
+              // 上拉刷新：到底后继续上滑（dragDetails 非空且已在底）累计下拉距离，超过阈值触发重拉。
+              if (atBottom && n.dragDetails != null && widget.onRefresh != null && !_refreshing) {
+                final d = n.scrollDelta ?? 0;
+                if (d < 0) _pullPx += -d; // 仅上滑（scrollDelta 为负）累计下拉距离
+                if (_pullPx > 70) {
+                  _pullPx = 0;
+                  _triggerRefresh();
+                }
+              }
             }
             return false;
           },
@@ -196,6 +223,25 @@ class _ChatAreaState extends State<ChatArea> {
             },
           ),
         ),
+        if (widget.onRefresh != null)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(
+              child: AnimatedOpacity(
+                opacity: _refreshing ? 1 : (_pullPx > 8 ? 0.6 : 0),
+                duration: const Duration(milliseconds: 120),
+                child: Container(
+                  alignment: Alignment.center,
+                  height: 34,
+                  child: _refreshing
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : Icon(Icons.arrow_upward, size: 18, color: widget.seed),
+                ),
+              ),
+            ),
+          ),
         if (!_stickToBottom)
           Positioned(
             right: 4,

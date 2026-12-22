@@ -128,6 +128,8 @@ extension MainView on DevicePageState {
       mediaUrl: (p) => _client?.mediaUrl(p) ?? '',
       askAI: _askAI,
       speaking: _speaking,
+      // 上拉刷新：到底后继续上滑重拉当前会话历史（replace 清空重灌，拿服务端最新）。
+      onRefresh: () => _loadHistory(_mkApi(), force: true, replace: true, sessionId: _openSessionId),
     );
   }
 
