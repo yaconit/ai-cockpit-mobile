@@ -186,15 +186,20 @@ class _ChatAreaState extends State<ChatArea> {
               } else if (n.dragDetails != null) {
                 if (!_stickToBottom) setState(() => _stickToBottom = true);
               }
-              // 上拉刷新：到底后继续上滑（dragDetails 非空且已在底）累计下拉距离，超过阈值触发重拉。
-              if (atBottom && n.dragDetails != null && widget.onRefresh != null && !_refreshing) {
-                final d = n.scrollDelta ?? 0;
-                if (d < 0) _pullPx += -d; // 仅上滑（scrollDelta 为负）累计下拉距离
-                if (_pullPx > 70) {
-                  _pullPx = 0;
-                  _triggerRefresh();
+              // 上拉刷新：到底后继续上滑——拖拽累计超阈值即触发，或甩动(fling)到底即触发。
+              if (atBottom && widget.onRefresh != null && !_refreshing) {
+                if (n.dragDetails != null) {
+                  final d = n.scrollDelta ?? 0;
+                  if (d < 0) _pullPx += -d; // 仅上滑（scrollDelta 为负）累计下拉距离
+                  if (_pullPx > 40) { _pullPx = 0; _triggerRefresh(); }
+                } else if (n is ScrollEndNotification && _scroll.hasClients) {
+                  // 甩动到底（dragDetails=null 的惯性滚动收尾）：仍贴底则直接触发，免慢拖。
+                  final atB = _scroll.position.pixels >= _scroll.position.maxScrollExtent - 40;
+                  if (atB) { _pullPx = 0; _triggerRefresh(); }
                 }
               }
+              // 拖拽离开底部时清零累计，防跨次误触。
+              if (!atBottom && n.dragDetails != null) _pullPx = 0;
             }
             return false;
           },
@@ -223,25 +228,6 @@ class _ChatAreaState extends State<ChatArea> {
             },
           ),
         ),
-        if (widget.onRefresh != null)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: IgnorePointer(
-              child: AnimatedOpacity(
-                opacity: _refreshing ? 1 : (_pullPx > 8 ? 0.6 : 0),
-                duration: const Duration(milliseconds: 120),
-                child: Container(
-                  alignment: Alignment.center,
-                  height: 34,
-                  child: _refreshing
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : Icon(Icons.arrow_upward, size: 18, color: widget.seed),
-                ),
-              ),
-            ),
-          ),
         if (!_stickToBottom)
           Positioned(
             right: 4,
