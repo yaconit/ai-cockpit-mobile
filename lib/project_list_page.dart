@@ -102,6 +102,20 @@ class ProjectListPageState extends State<ProjectListPage> {
     );
   }
 
+  // 工作中徽标：该项目下有会话正在跑（hasActive）。与「当前」不同维度，可并存。
+  Widget _workingBadge(bool working) {
+    if (!working) return const SizedBox.shrink();
+    const c = Color(0xFFE8890C);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 8, height: 8, decoration: const BoxDecoration(color: c, shape: BoxShape.circle)),
+        const SizedBox(width: 4),
+        Text('工作中', style: const TextStyle(fontSize: 12, color: c)),
+      ],
+    );
+  }
+
   @override
   // created_at = SQLite datetime('now') UTC 串（YYYY-MM-DD HH:MM:SS），取日期部分作副标题。
   String _createdText(String raw) {
@@ -218,6 +232,8 @@ class ProjectListPageState extends State<ProjectListPage> {
                                 children: [
                                   // 激活项目必然在线，不显在线/离线开关。
                                   if (!cur) _presenceSwitch(p),
+                                  _workingBadge(p.hasActive),
+                                  if (p.hasActive) const SizedBox(width: 10),
                                   _activeBadge(cur),
                                 ],
                               ),
