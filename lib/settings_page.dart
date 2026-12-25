@@ -179,6 +179,14 @@ class _GatewayTileState extends State<_GatewayTile> {
         list = await GatewayProfiles().load();
       } catch (_) {}
     }
+    // 一次性清理旧格式孤儿：早期以 deviceId(手机名) 为 key 存的那条（新口径下不会再命中），删掉避免重复显示。
+    if (list.any((e) => e.deviceId.isNotEmpty && e.key == e.deviceId)) {
+      final gp = GatewayProfiles();
+      for (final e in list.where((e) => e.deviceId.isNotEmpty && e.key == e.deviceId).toList()) {
+        await gp.remove(e.key);
+      }
+      list = await gp.load();
+    }
     if (!mounted) return;
     setState(() {
       _list = list;
