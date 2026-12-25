@@ -31,8 +31,9 @@ class GatewayProfile {
 
   bool get hasTunnel => controlUrl.isNotEmpty && authKey.isNotEmpty;
 
-  // 去重键：以 deviceId（网关下发、每台 PC 唯一）为主，缺则 host:port。
-  String get key => deviceId.isNotEmpty ? deviceId : '$host:$port';
+  // 去重键：按「网关」区分，不是按手机设备号（deviceId 是手机名，多台 PC 都发同一个，会互覆盖）。
+  // 主键 = 隧道网关地址 gatewayAddr(tgw，每台 PC 唯一)；无隧道码退回 host:port。
+  String get key => gatewayAddr.isNotEmpty ? gatewayAddr : (host.isNotEmpty ? '$host:$port' : deviceId);
 
   Map<String, dynamic> toJson() => {
         'label': label,

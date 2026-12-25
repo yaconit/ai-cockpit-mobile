@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -163,10 +164,13 @@ class _GatewayTileState extends State<_GatewayTile> {
   Future<void> _refresh() async {
     var list = await GatewayProfiles().load();
     final sp = await SharedPreferences.getInstance();
-    final curId = sp.getString('id') ?? '';
+    final stor = const FlutterSecureStorage(aOptions: AndroidOptions(encryptedSharedPreferences: true));
+    String tgw = '';
+    try { tgw = await stor.read(key: 'ckmob_self_gateway_addr') ?? ''; } catch (_) {}
     final curHost = sp.getString('host') ?? '';
     final curPort = sp.getString('port') ?? '';
-    final cur = curId.isNotEmpty ? curId : '$curHost:$curPort';
+    // 当前匹配键与档案 key 同口径：优先 tgw，退 host:port。
+    final cur = tgw.isNotEmpty ? tgw : (curHost.isNotEmpty ? '$curHost:$curPort' : (sp.getString('id') ?? ''));
     // 兑底：档案库为空但当前已配好网关（启动补录可能未跑完），当场快照补录一份，不致「无可切换」。
     if (list.isEmpty && curHost.isNotEmpty && (sp.getString('token') ?? '').isNotEmpty) {
       try {
