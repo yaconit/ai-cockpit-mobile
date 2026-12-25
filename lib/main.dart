@@ -29,6 +29,7 @@ import 'theme_colors.dart';
 import 'notif_service.dart';
 import 'voice_ptt.dart';
 import 'theme_mode.dart';
+import 'gateway_profiles.dart';
 
 part 'main_menu.dart';
 part 'main_pair.dart';
@@ -206,6 +207,21 @@ class DevicePageState extends State<DevicePage>
       _log('load selfHostCreds FAIL $e');
     }
     _log('load host=${_host.text} token=${_token.text.isNotEmpty ? "set" : "empty"} paired=$_hasPaired tunnelReady=$_tunnelReady');
+    // 防丢：若档案库为空但当前已配好网关，把当前生效凭证快照补录进库，已有网关不丢且立即可切换。
+    if (_hasPaired) {
+      try {
+        final gp = GatewayProfiles();
+        if ((await gp.load()).isEmpty) {
+          final prof = await captureActiveProfile();
+          if (prof.deviceId.isNotEmpty || prof.host.isNotEmpty) {
+            await gp.upsert(prof);
+            _log('seed current gateway into profile store key=${prof.key}');
+          }
+        }
+      } catch (e) {
+        _log('seed gateway profile FAIL $e');
+      }
+    }
     // 凭证已读完，_hasPaired/_tunnelReady 已定，退出加载态（首帧不再按初始 false 闪「未绑定」）。
     if (mounted) setState(() => _loading = false);
     if (_autoConnect) {
@@ -607,6 +623,18 @@ class DevicePageState extends State<DevicePage>
   // 壳层（设置页）入口：扫码绑定 / 隧道管理 / 静音开关。复用本页连接上下文。
   Future<void> openScan() => _scan();
   Future<void> openTunnel() => _openTunnel();
+
+  // 设置页「切换网关」：把选定档案写回当前生效凭证 + 重载 + 重连（复用 _load/_connect）。
+  Future<void> switchGateway(GatewayProfile p) async {
+    await applyProfile(p);
+    // 强制用档案值覆盖 _cfg*（编译期注入值优先级高于 sp），再 _load 读回。
+    _host.text = p.host;
+    _port.text = p.port;
+    _id.text = p.deviceId;
+    _token.text = p.token;
+    _log('switchGateway -> ${p.label} tunnel=${p.hasTunnel}');
+    await _connect();
+  }
   // 设置页（全局默认）：读写 _globalMuted + 持久化；并同步当前聊天页局部。
   // 供设置页项目入口拉当前激活项目名。
   Future<String> currentProjectName() async {

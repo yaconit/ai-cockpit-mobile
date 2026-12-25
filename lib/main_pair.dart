@@ -40,6 +40,16 @@ extension MainPair on DevicePageState {
       _tunnelReady = false;
       _log('scan no tcu/tak: LAN only');
     }
+    // 多网关：扫完把当前生效凭证快照存进档案库（同 deviceId 覆盖、新增追加），供设置页切换。
+    try {
+      final prof = await captureActiveProfile();
+      if (prof.deviceId.isNotEmpty || prof.host.isNotEmpty) {
+        final n = await GatewayProfiles().upsert(prof);
+        _log('scan saved gateway profile key=${prof.key} total=$n');
+      }
+    } catch (e) {
+      _log('scan save profile FAIL $e');
+    }
     await _connect();
   }
 

@@ -4,6 +4,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'conn_diag.dart';
+import 'gateway_profiles.dart';
 import 'main.dart';
 import 'theme_mode.dart';
 
@@ -25,6 +26,7 @@ class SettingsPage extends StatelessWidget {
       body: ListView(
         children: [
           _tile(context, Icons.qr_code_scanner, '扫码绑定', '扫描配网码连接网关', () => chat()?.openScan()),
+          _GatewayTile(chat: chat),
           _tile(context, Icons.hub_outlined, '隧道管理', '查看/重连外网隧道', () => chat()?.openTunnel()),
           _MutedTile(chat: chat),
           _FabTile(chat: chat),
@@ -138,6 +140,108 @@ class _SimTileState extends State<_SimTile> {
 }
 
 // 项目入口已删（会话页顶部项目名可直接跳转切换项目页）。
+
+// 切换网关：列出已保存的多台网关，点选写回当前生效凭证并重连（同一时刻只连一台）。
+class _GatewayTile extends StatefulWidget {
+  const _GatewayTile({required this.chat});
+  final DevicePageState? Function() chat;
+  @override
+  State<_GatewayTile> createState() => _GatewayTileState();
+}
+
+class _GatewayTileState extends State<_GatewayTile> {
+  List<GatewayProfile> _list = const [];
+  String _curKey = '';
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final list = await GatewayProfiles().load();
+    final sp = await SharedPreferences.getInstance();
+    final curId = sp.getString('id') ?? '';
+    final curHost = sp.getString('host') ?? '';
+    final curPort = sp.getString('port') ?? '';
+    final cur = curId.isNotEmpty ? curId : '$curHost:$curPort';
+    if (!mounted) return;
+    setState(() {
+      _list = list;
+      _curKey = cur;
+      _loaded = true;
+    });
+  }
+
+  String _sub() {
+    if (!_loaded) return '加载中…';
+    if (_list.isEmpty) return '还没有第二台，扫码配网后自动记录';
+    final hit = _list.where((e) => e.key == _curKey).toList();
+    return hit.isEmpty ? '当前：未匹配到档案' : '当前：${hit.first.label}（共 ${_list.length} 台）';
+  }
+
+  Future<void> _pick() async {
+    if (_list.isEmpty) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('还没有已保存的网关，先扫配网码')));
+      return;
+    }
+    final sel = await showModalBottomSheet<GatewayProfile>(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Text('切换网关', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            ),
+            for (final p in _list)
+              ListTile(
+                leading: Icon(p.key == _curKey ? Icons.check_circle : Icons.hub_outlined,
+                    color: p.key == _curKey ? kSeed : Colors.grey),
+                title: Text(p.label),
+                subtitle: Text(p.hasTunnel ? '外网隧道' : '局域网'),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete_outline, color: Colors.grey),
+                  onPressed: () async {
+                    await GatewayProfiles().remove(p.key);
+                    if (!ctx.mounted) return;
+                    Navigator.pop(ctx);
+                  },
+                ),
+                onTap: () => Navigator.pop(ctx, p),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (sel == null || !mounted) { await _refresh(); return; }
+    final chatState = widget.chat();
+    if (chatState == null) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('切换失败：连接层未就绪')));
+      return;
+    }
+    await chatState.switchGateway(sel);
+    await _refresh();
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已切到 ${sel.label}')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = Theme.of(context).colorScheme.onSurface;
+    return ListTile(
+      leading: const Icon(Icons.swap_horiz, color: kSeed),
+      title: Text('切换网关', style: TextStyle(fontSize: 15, color: fg)),
+      subtitle: Text(_sub(), style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
+      trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+      onTap: _pick,
+    );
+  }
+}
 
 class _ThemeTile extends StatelessWidget {
   const _ThemeTile();
