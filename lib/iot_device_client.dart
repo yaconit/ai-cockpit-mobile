@@ -148,9 +148,6 @@ class IotDeviceClient {
   int _lastVoiceActiveMs = 0;
   // 回声自录防护：TTS 播放期间（含尾帧后 1.5s）丢弃麦克风数据，不上传不参与 VAD。
   bool _playing = false;
-  // 最近一次 TTS 段开播/播完的时刻戳：段间网络空窗里 _playing 会短暂归 false，
-  // 用本戳补一段拖尾保护，防喇叭里上一句尾音/回声被麦克风回采上行进 ASR。
-  int _lastTtsActiveMs = 0;
   /// 当前是否正在说一句（含长按单次说话中）。
   bool get inUtterance => _inUtterance;
   /// 单次说话（长按）手动采集：true 时 stream 直接上行不走 VAD 自动收束。
@@ -320,10 +317,11 @@ class IotDeviceClient {
     }
     _recSub = stream.listen((chunk) {
       if (!recording || !sessionActive) return;
-      if (_ttsProtectActive()) {
-        // TTS 真正播放中：跑 VAD 但不上行（真人声 rms 过阈→_vad 内 stopSpeaking 打断）；
-        // 仅拖尾保护窗（不在播、只是防回采的回音余量）：连 VAD 都不跑，防回音被误判成起句。
-        if (_playing) _vad(chunk);
+      if (_playing) {
+        // TTS 播报中：仍跑 VAD 检测用户起句（真人声 rms 过阈→_vad 内 stopSpeaking 打断播报），
+        // 但不把 chunk 上行（防喇叭里 AI 播报声被麦克风回采进 ASR）。起句后 _playing 转 false，
+        // 后续 chunk 走正常路径上行。
+        _vad(chunk);
         return;
       }
       if (_manualCapture) {
