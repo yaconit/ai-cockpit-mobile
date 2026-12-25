@@ -203,7 +203,7 @@ class _GatewayTileState extends State<_GatewayTile> {
   }
 
   Future<void> _pick() async {
-    if (_list.isEmpty) { await _refresh(); }
+    await _refresh(); // 每次点开都重读，防显示 initState 时的旧缓存列表。
     if (_list.isEmpty) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('还没有已保存的网关，先扫配网码')));
       return;
