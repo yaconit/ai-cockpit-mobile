@@ -161,12 +161,20 @@ class _GatewayTileState extends State<_GatewayTile> {
   }
 
   Future<void> _refresh() async {
-    final list = await GatewayProfiles().load();
+    var list = await GatewayProfiles().load();
     final sp = await SharedPreferences.getInstance();
     final curId = sp.getString('id') ?? '';
     final curHost = sp.getString('host') ?? '';
     final curPort = sp.getString('port') ?? '';
     final cur = curId.isNotEmpty ? curId : '$curHost:$curPort';
+    // 兑底：档案库为空但当前已配好网关（启动补录可能未跑完），当场快照补录一份，不致「无可切换」。
+    if (list.isEmpty && curHost.isNotEmpty && (sp.getString('token') ?? '').isNotEmpty) {
+      try {
+        final prof = await captureActiveProfile();
+        await GatewayProfiles().upsert(prof);
+        list = await GatewayProfiles().load();
+      } catch (_) {}
+    }
     if (!mounted) return;
     setState(() {
       _list = list;
@@ -183,6 +191,7 @@ class _GatewayTileState extends State<_GatewayTile> {
   }
 
   Future<void> _pick() async {
+    if (_list.isEmpty) { await _refresh(); }
     if (_list.isEmpty) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('还没有已保存的网关，先扫配网码')));
       return;
