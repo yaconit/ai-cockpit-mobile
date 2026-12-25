@@ -169,8 +169,8 @@ class _GatewayTileState extends State<_GatewayTile> {
     try { tgw = await stor.read(key: 'ckmob_self_gateway_addr') ?? ''; } catch (_) {}
     final curHost = sp.getString('host') ?? '';
     final curPort = sp.getString('port') ?? '';
-    // 当前匹配键与档案 key 同口径：优先 tgw，退 host:port。
-    final cur = tgw.isNotEmpty ? tgw : (curHost.isNotEmpty ? '$curHost:$curPort' : (sp.getString('id') ?? ''));
+    // 当前匹配键与档案 key 同口径：优先 host:port。
+    final cur = curHost.isNotEmpty ? '$curHost:$curPort' : (sp.getString('id') ?? '');
     // 兑底：档案库为空但当前已配好网关（启动补录可能未跑完），当场快照补录一份，不致「无可切换」。
     if (list.isEmpty && curHost.isNotEmpty && (sp.getString('token') ?? '').isNotEmpty) {
       try {
