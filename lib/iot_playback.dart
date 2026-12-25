@@ -3,6 +3,15 @@ part of 'iot_device_client.dart';
 // IotDeviceClient 的 TTS 播放链（按句段播放 + 用户说话避让 + 采样率校准）。
 // 拆出仅为控制主文件行数，行为与对外接口不变。
 extension IotPlayback on IotDeviceClient {
+  // 播报回声保护：正在播 TTS（_playing）或刚播完仍在拖尾保护窗（1.5s）内 → 视为播报中，
+  // 采集不上行防回采。但用户正在起句（_inUtterance）时立即解除，保证真人打断后语音正常上行。
+  bool _ttsProtectActive() {
+    if (_inUtterance) return false;
+    if (_playing) return true;
+    final last = _lastTtsActiveMs;
+    return last > 0 && DateTime.now().millisecondsSinceEpoch - last < 1500;
+  }
+
   void _startPlayLoop() {
     if (_playLoopStarted) return;
     _playLoopStarted = true;
@@ -68,6 +77,7 @@ extension IotPlayback on IotDeviceClient {
     _pendingSegs++;
     _playing = true;
     speaking = true;
+    _lastTtsActiveMs = DateTime.now().millisecondsSinceEpoch;
     // 本段语音开播：从配对队列取队首，高亮对应字幕句（读到哪句高亮哪句）。
     ChatItem? curItem;
     int curIdx = -1;
@@ -117,6 +127,7 @@ extension IotPlayback on IotDeviceClient {
       if (_pendingSegs <= 0) {
         _playing = false;
         speaking = false;
+        _lastTtsActiveMs = DateTime.now().millisecondsSinceEpoch;
         _notify();
         // 语音全部播完（无待播段且配对队列已空）：延时清高亮。连续会话 core 不推 reply_end，
         // 靠本兜底收尾高亮；下一段开播会 cancel。留 1500ms 缓冲避开段间空窗。
