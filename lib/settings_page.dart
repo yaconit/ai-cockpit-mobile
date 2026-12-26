@@ -248,12 +248,6 @@ class _GatewayManagePage extends StatefulWidget {
 class _GatewayManagePageState extends State<_GatewayManagePage> {
   late List<GatewayProfile> _items = List<GatewayProfile>.from(widget.list);
 
-  @override
-  void initState() {
-    super.initState();
-    debugPrint('[GWNAV] manage page v2 items=${_items.length}');
-  }
-
   Future<void> _editName(GatewayProfile p) async {
     final name = await showDialog<String>(
       context: context,
