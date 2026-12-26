@@ -209,6 +209,8 @@ class _GatewayTileState extends State<_GatewayTile> {
       return;
     }
     var items = List<GatewayProfile>.from(_list);
+    String? editingKey; // 当前正在改备注的档案 key（null=无）
+    final nameCtl = TextEditingController();
     final sel = await showModalBottomSheet<GatewayProfile>(
       context: context,
       isScrollControlled: true,
@@ -227,34 +229,61 @@ class _GatewayTileState extends State<_GatewayTile> {
                   ListTile(
                     leading: Icon(p.key == _curKey ? Icons.check_circle : Icons.hub_outlined,
                         color: p.key == _curKey ? kSeed : Colors.grey),
-                    title: Text(p.label),
+                    title: editingKey == p.key
+                        ? TextField(
+                            controller: nameCtl,
+                            autofocus: true,
+                            maxLength: 24,
+                            decoration: const InputDecoration(hintText: '网关备注，如 家里电脑'),
+                          )
+                        : Text(p.label),
                     subtitle: Text(p.hasTunnel ? '外网隧道' : '局域网'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.edit_outlined, color: Colors.grey),
-                          onPressed: () async {
-                            final name = await _editName(ctx, p.label);
-                            if (name == null || !ctx.mounted) return;
-                            p.label = name;
-                            await GatewayProfiles().upsert(p);
-                            if (!ctx.mounted) return;
-                            setSheet(() {}); // 就地刷新备注，不关弹层
-                          },
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline, color: Colors.grey),
-                          onPressed: () async {
-                            await GatewayProfiles().remove(p.key);
-                            if (!ctx.mounted) return;
-                            items = items.where((e) => e.key != p.key).toList();
-                            setSheet(() {}); // 就地刷新列表，不关弹层
-                          },
-                        ),
-                      ],
-                    ),
-                    onTap: () => Navigator.pop(ctx, p),
+                    trailing: editingKey == p.key
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.check, color: kSeed),
+                                onPressed: () async {
+                                  final name = nameCtl.text.trim();
+                                  editingKey = null;
+                                  if (name.isNotEmpty) {
+                                    p.label = name;
+                                    await GatewayProfiles().upsert(p);
+                                  }
+                                  if (!ctx.mounted) return;
+                                  setSheet(() {});
+                                },
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.close, color: Colors.grey),
+                                onPressed: () { editingKey = null; if (ctx.mounted) setSheet(() {}); },
+                              ),
+                            ],
+                          )
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.edit_outlined, color: Colors.grey),
+                                onPressed: () {
+                                  editingKey = p.key;
+                                  nameCtl.text = p.label;
+                                  if (ctx.mounted) setSheet(() {});
+                                },
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline, color: Colors.grey),
+                                onPressed: () async {
+                                  await GatewayProfiles().remove(p.key);
+                                  if (!ctx.mounted) return;
+                                  items = items.where((e) => e.key != p.key).toList();
+                                  setSheet(() {});
+                                },
+                              ),
+                            ],
+                          ),
+                    onTap: editingKey == p.key ? null : () => Navigator.pop(ctx, p),
                   ),
                 const SizedBox(height: 8),
               ],
@@ -263,6 +292,7 @@ class _GatewayTileState extends State<_GatewayTile> {
         ),
       ),
     );
+    nameCtl.dispose();
     await _refresh();
     if (sel == null || !mounted) return;
     final chatState = widget.chat();
@@ -273,29 +303,6 @@ class _GatewayTileState extends State<_GatewayTile> {
     await chatState.switchGateway(sel);
     await _refresh();
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已切到 ${sel.label}')));
-  }
-
-  // 编辑网关备注名：返回新名（取消返回 null）。
-  Future<String?> _editName(BuildContext ctx, String cur) async {
-    final ctl = TextEditingController(text: cur);
-    final res = await showDialog<String>(
-      context: ctx,
-      builder: (d) => AlertDialog(
-        title: const Text('网关备注'),
-        content: TextField(
-          controller: ctl,
-          autofocus: true,
-          maxLength: 24,
-          decoration: const InputDecoration(hintText: '给这台网关起个名字，如 家里电脑'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(d, ctl.text.trim()), child: const Text('保存')),
-        ],
-      ),
-    );
-    ctl.dispose();
-    return (res == null || res.isEmpty) ? null : res;
   }
 
   @override
