@@ -225,13 +225,29 @@ class _GatewayTileState extends State<_GatewayTile> {
                     color: p.key == _curKey ? kSeed : Colors.grey),
                 title: Text(p.label),
                 subtitle: Text(p.hasTunnel ? '外网隧道' : '局域网'),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline, color: Colors.grey),
-                  onPressed: () async {
-                    await GatewayProfiles().remove(p.key);
-                    if (!ctx.mounted) return;
-                    Navigator.pop(ctx);
-                  },
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.edit_outlined, color: Colors.grey),
+                      onPressed: () async {
+                        final name = await _editName(ctx, p.label);
+                        if (name == null) return;
+                        p.label = name;
+                        await GatewayProfiles().upsert(p);
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx); // 关闭列表，_pick 尾部 _refresh 会重读新备注
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline, color: Colors.grey),
+                      onPressed: () async {
+                        await GatewayProfiles().remove(p.key);
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx);
+                      },
+                    ),
+                  ],
                 ),
                 onTap: () => Navigator.pop(ctx, p),
               ),
@@ -249,6 +265,29 @@ class _GatewayTileState extends State<_GatewayTile> {
     await chatState.switchGateway(sel);
     await _refresh();
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已切到 ${sel.label}')));
+  }
+
+  // 编辑网关备注名：返回新名（取消返回 null）。
+  Future<String?> _editName(BuildContext ctx, String cur) async {
+    final ctl = TextEditingController(text: cur);
+    final res = await showDialog<String>(
+      context: ctx,
+      builder: (d) => AlertDialog(
+        title: const Text('网关备注'),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          maxLength: 24,
+          decoration: const InputDecoration(hintText: '给这台网关起个名字，如 家里电脑'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(d, ctl.text.trim()), child: const Text('保存')),
+        ],
+      ),
+    );
+    ctl.dispose();
+    return (res == null || res.isEmpty) ? null : res;
   }
 
   @override
