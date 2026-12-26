@@ -204,19 +204,21 @@ class _GatewayTileState extends State<_GatewayTile> {
 
   Future<void> _openManage() async {
     await _refresh();
-    final sel = await Navigator.of(context).push<GatewayProfile>(
-      MaterialPageRoute(builder: (_) => _GatewayManagePage(list: _list, curKey: _curKey)),
-    );
-    await _refresh();
-    if (sel == null || !mounted) return;
-    final chatState = widget.chat();
-    if (chatState == null) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('切换失败：连接层未就绪')));
-      return;
-    }
-    await chatState.switchGateway(sel);
-    await _refresh();
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已切到 ${sel.label}')));
+    if (!mounted) return;
+    // 切网关与列表维护全在新页内完成；本页只在路由动画结束后重建，避免路由切换中刷本页。
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => _GatewayManagePage(
+        list: _list,
+        curKey: _curKey,
+        chat: widget.chat,
+        onChanged: () {
+          if (!mounted) return;
+          WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _refresh(); });
+        },
+      ),
+    ));
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _refresh(); });
   }
 
   @override
@@ -233,9 +235,11 @@ class _GatewayTileState extends State<_GatewayTile> {
 }
 
 class _GatewayManagePage extends StatefulWidget {
-  const _GatewayManagePage({required this.list, required this.curKey});
+  const _GatewayManagePage({required this.list, required this.curKey, required this.chat, required this.onChanged});
   final List<GatewayProfile> list;
   final String curKey;
+  final DevicePageState? Function() chat;
+  final VoidCallback onChanged;
 
   @override
   State<_GatewayManagePage> createState() => _GatewayManagePageState();
@@ -244,24 +248,42 @@ class _GatewayManagePage extends StatefulWidget {
 class _GatewayManagePageState extends State<_GatewayManagePage> {
   late List<GatewayProfile> _items = List<GatewayProfile>.from(widget.list);
 
-  Future<String?> _editName(String cur) {
-    final ctl = TextEditingController(text: cur);
-    return showDialog<String>(
+  @override
+  void initState() {
+    super.initState();
+    debugPrint('[GWNAV] manage page v2 items=${_items.length}');
+  }
+
+  Future<void> _editName(GatewayProfile p) async {
+    final name = await showDialog<String>(
       context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('网关备注'),
-        content: TextField(
-          controller: ctl,
-          autofocus: true,
-          maxLength: 24,
-          decoration: const InputDecoration(hintText: '给这台网关起个名字，如 家里电脑'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(d, ctl.text.trim()), child: const Text('保存')),
-        ],
-      ),
-    ).whenComplete(ctl.dispose);
+      builder: (_) => _RenameDialog(cur: p.label),
+    );
+    if (name == null || !mounted) return;
+    p.label = name;
+    await GatewayProfiles().upsert(p);
+    if (!mounted) return;
+    setState(() {});
+    widget.onChanged();
+  }
+
+  Future<void> _delete(GatewayProfile p) async {
+    await GatewayProfiles().remove(p.key);
+    if (!mounted) return;
+    setState(() => _items = _items.where((e) => e.key != p.key).toList());
+    widget.onChanged();
+  }
+
+  Future<void> _switchTo(GatewayProfile p) async {
+    final st = widget.chat();
+    if (st == null) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('切换失败：连接层未就绪')));
+      return;
+    }
+    await st.switchGateway(p);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已切到 ${p.label}')));
+    Navigator.pop(context);
   }
 
   @override
@@ -283,29 +305,53 @@ class _GatewayManagePageState extends State<_GatewayManagePage> {
                       children: [
                         IconButton(
                           icon: const Icon(Icons.edit_outlined, color: Colors.grey),
-                          onPressed: () async {
-                            final name = await _editName(p.label);
-                            if (name == null || !mounted) return;
-                            p.label = name;
-                            await GatewayProfiles().upsert(p);
-                            if (!mounted) return;
-                            setState(() {});
-                          },
+                          onPressed: () => _editName(p),
                         ),
                         IconButton(
                           icon: const Icon(Icons.delete_outline, color: Colors.grey),
-                          onPressed: () async {
-                            await GatewayProfiles().remove(p.key);
-                            if (!mounted) return;
-                            setState(() => _items = _items.where((e) => e.key != p.key).toList());
-                          },
+                          onPressed: () => _delete(p),
                         ),
                       ],
                     ),
-                    onTap: () => Navigator.pop(context, p),
+                    onTap: () => _switchTo(p),
                   ),
               ],
             ),
+    );
+  }
+}
+
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({required this.cur});
+  final String cur;
+
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final TextEditingController _ctl = TextEditingController(text: widget.cur);
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('网关备注'),
+      content: TextField(
+        controller: _ctl,
+        autofocus: true,
+        maxLength: 24,
+        decoration: const InputDecoration(hintText: '给这台网关起个名字，如 家里电脑'),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+        FilledButton(onPressed: () => Navigator.pop(context, _ctl.text.trim()), child: const Text('保存')),
+      ],
     );
   }
 }
