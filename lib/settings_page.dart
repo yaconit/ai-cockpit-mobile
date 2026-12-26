@@ -208,55 +208,63 @@ class _GatewayTileState extends State<_GatewayTile> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('还没有已保存的网关，先扫配网码')));
       return;
     }
+    var items = List<GatewayProfile>.from(_list);
     final sel = await showModalBottomSheet<GatewayProfile>(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
-              child: Text('切换网关', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            ),
-            for (final p in _list)
-              ListTile(
-                leading: Icon(p.key == _curKey ? Icons.check_circle : Icons.hub_outlined,
-                    color: p.key == _curKey ? kSeed : Colors.grey),
-                title: Text(p.label),
-                subtitle: Text(p.hasTunnel ? '外网隧道' : '局域网'),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.edit_outlined, color: Colors.grey),
-                      onPressed: () async {
-                        final name = await _editName(ctx, p.label);
-                        if (name == null) return;
-                        p.label = name;
-                        await GatewayProfiles().upsert(p);
-                        if (!ctx.mounted) return;
-                        Navigator.pop(ctx); // 关闭列表，_pick 尾部 _refresh 会重读新备注
-                      },
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline, color: Colors.grey),
-                      onPressed: () async {
-                        await GatewayProfiles().remove(p.key);
-                        if (!ctx.mounted) return;
-                        Navigator.pop(ctx);
-                      },
-                    ),
-                  ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+                  child: Text('切换网关', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 ),
-                onTap: () => Navigator.pop(ctx, p),
-              ),
-            const SizedBox(height: 8),
-          ],
+                for (final p in items)
+                  ListTile(
+                    leading: Icon(p.key == _curKey ? Icons.check_circle : Icons.hub_outlined,
+                        color: p.key == _curKey ? kSeed : Colors.grey),
+                    title: Text(p.label),
+                    subtitle: Text(p.hasTunnel ? '外网隧道' : '局域网'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit_outlined, color: Colors.grey),
+                          onPressed: () async {
+                            final name = await _editName(ctx, p.label);
+                            if (name == null || !ctx.mounted) return;
+                            p.label = name;
+                            await GatewayProfiles().upsert(p);
+                            if (!ctx.mounted) return;
+                            setSheet(() {}); // 就地刷新备注，不关弹层
+                          },
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline, color: Colors.grey),
+                          onPressed: () async {
+                            await GatewayProfiles().remove(p.key);
+                            if (!ctx.mounted) return;
+                            items = items.where((e) => e.key != p.key).toList();
+                            setSheet(() {}); // 就地刷新列表，不关弹层
+                          },
+                        ),
+                      ],
+                    ),
+                    onTap: () => Navigator.pop(ctx, p),
+                  ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
         ),
       ),
     );
-    if (sel == null || !mounted) { await _refresh(); return; }
+    await _refresh();
+    if (sel == null || !mounted) return;
     final chatState = widget.chat();
     if (chatState == null) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('切换失败：连接层未就绪')));
