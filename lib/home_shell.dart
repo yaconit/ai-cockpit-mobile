@@ -149,8 +149,11 @@ class _HomeShellState extends State<HomeShell> {
                   _sessionKey.currentState?.refresh();
                 },
                 onConnected: () {
+                  // 连接就绪（含切网关后重连）：刷会话/员工/任务/应用，重新加载当前网关数据。
                   _sessionKey.currentState?.refresh();
                   _agentKey.currentState?.refresh();
+                  _taskKey.currentState?.refresh();
+                  _appKey.currentState?.refresh();
                 },
                 onProjectSwitch: () {
                   _sessionKey.currentState?.refresh();
