@@ -202,97 +202,11 @@ class _GatewayTileState extends State<_GatewayTile> {
     return hit.isEmpty ? '当前：未匹配到档案' : '当前：${hit.first.label}（共 ${_list.length} 台）';
   }
 
-  Future<void> _pick() async {
-    await _refresh(); // 每次点开都重读，防显示 initState 时的旧缓存列表。
-    if (_list.isEmpty) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('还没有已保存的网关，先扫配网码')));
-      return;
-    }
-    var items = List<GatewayProfile>.from(_list);
-    String? editingKey; // 当前正在改备注的档案 key（null=无）
-    final nameCtl = TextEditingController();
-    final sel = await showModalBottomSheet<GatewayProfile>(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => SafeArea(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
-                  child: Text('切换网关', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                ),
-                for (final p in items)
-                  ListTile(
-                    leading: Icon(p.key == _curKey ? Icons.check_circle : Icons.hub_outlined,
-                        color: p.key == _curKey ? kSeed : Colors.grey),
-                    title: editingKey == p.key
-                        ? TextField(
-                            controller: nameCtl,
-                            autofocus: true,
-                            maxLength: 24,
-                            decoration: const InputDecoration(hintText: '网关备注，如 家里电脑'),
-                          )
-                        : Text(p.label),
-                    subtitle: Text(p.hasTunnel ? '外网隧道' : '局域网'),
-                    trailing: editingKey == p.key
-                        ? Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                icon: const Icon(Icons.check, color: kSeed),
-                                onPressed: () async {
-                                  final name = nameCtl.text.trim();
-                                  editingKey = null;
-                                  if (name.isNotEmpty) {
-                                    p.label = name;
-                                    await GatewayProfiles().upsert(p);
-                                  }
-                                  if (!ctx.mounted) return;
-                                  setSheet(() {});
-                                },
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.close, color: Colors.grey),
-                                onPressed: () { editingKey = null; if (ctx.mounted) setSheet(() {}); },
-                              ),
-                            ],
-                          )
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                icon: const Icon(Icons.edit_outlined, color: Colors.grey),
-                                onPressed: () {
-                                  editingKey = p.key;
-                                  nameCtl.text = p.label;
-                                  if (ctx.mounted) setSheet(() {});
-                                },
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.delete_outline, color: Colors.grey),
-                                onPressed: () async {
-                                  await GatewayProfiles().remove(p.key);
-                                  if (!ctx.mounted) return;
-                                  items = items.where((e) => e.key != p.key).toList();
-                                  setSheet(() {});
-                                },
-                              ),
-                            ],
-                          ),
-                    onTap: editingKey == p.key ? null : () => Navigator.pop(ctx, p),
-                  ),
-                const SizedBox(height: 8),
-              ],
-            ),
-          ),
-        ),
-      ),
+  Future<void> _openManage() async {
+    await _refresh();
+    final sel = await Navigator.of(context).push<GatewayProfile>(
+      MaterialPageRoute(builder: (_) => _GatewayManagePage(list: _list, curKey: _curKey)),
     );
-    nameCtl.dispose();
     await _refresh();
     if (sel == null || !mounted) return;
     final chatState = widget.chat();
@@ -313,7 +227,85 @@ class _GatewayTileState extends State<_GatewayTile> {
       title: Text('切换网关', style: TextStyle(fontSize: 15, color: fg)),
       subtitle: Text(_sub(), style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
       trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-      onTap: _pick,
+      onTap: _openManage,
+    );
+  }
+}
+
+class _GatewayManagePage extends StatefulWidget {
+  const _GatewayManagePage({required this.list, required this.curKey});
+  final List<GatewayProfile> list;
+  final String curKey;
+
+  @override
+  State<_GatewayManagePage> createState() => _GatewayManagePageState();
+}
+
+class _GatewayManagePageState extends State<_GatewayManagePage> {
+  late List<GatewayProfile> _items = List<GatewayProfile>.from(widget.list);
+
+  Future<String?> _editName(String cur) {
+    final ctl = TextEditingController(text: cur);
+    return showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('网关备注'),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          maxLength: 24,
+          decoration: const InputDecoration(hintText: '给这台网关起个名字，如 家里电脑'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(d, ctl.text.trim()), child: const Text('保存')),
+        ],
+      ),
+    ).whenComplete(ctl.dispose);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('切换网关')),
+      body: _items.isEmpty
+          ? Center(child: Text('还没有已保存的网关，先扫配网码', style: TextStyle(color: Colors.grey.shade500)))
+          : ListView(
+              children: [
+                for (final p in _items)
+                  ListTile(
+                    leading: Icon(p.key == widget.curKey ? Icons.check_circle : Icons.hub_outlined,
+                        color: p.key == widget.curKey ? kSeed : Colors.grey),
+                    title: Text(p.label),
+                    subtitle: Text(p.hasTunnel ? '外网隧道' : '局域网'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit_outlined, color: Colors.grey),
+                          onPressed: () async {
+                            final name = await _editName(p.label);
+                            if (name == null || !mounted) return;
+                            p.label = name;
+                            await GatewayProfiles().upsert(p);
+                            if (!mounted) return;
+                            setState(() {});
+                          },
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline, color: Colors.grey),
+                          onPressed: () async {
+                            await GatewayProfiles().remove(p.key);
+                            if (!mounted) return;
+                            setState(() => _items = _items.where((e) => e.key != p.key).toList());
+                          },
+                        ),
+                      ],
+                    ),
+                    onTap: () => Navigator.pop(context, p),
+                  ),
+              ],
+            ),
     );
   }
 }
