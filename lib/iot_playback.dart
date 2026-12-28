@@ -117,6 +117,8 @@ extension IotPlayback on IotDeviceClient {
       if (_pendingSegs <= 0) {
         _playing = false;
         speaking = false;
+        debugPrint('[ECHOPK] micPeakDuringPlay=$_echoPeak bargeInRms=${IotDeviceClient._bargeInRms}');
+        _echoPeak = 0;
         _notify();
         // 语音全部播完（无待播段且配对队列已空）：延时清高亮。连续会话 core 不推 reply_end，
         // 靠本兜底收尾高亮；下一段开播会 cancel。留 1500ms 缓冲避开段间空窗。

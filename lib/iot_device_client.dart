@@ -129,10 +129,14 @@ class IotDeviceClient {
 
   // VAD（本地静音收束）：PCM16 RMS 阈值与静音时长
   static const int _vadStartRms = 800;   // 高于此视为开始说话；收束判据也用此阈（rms<800 即算不再发声）
+  // 播报中打断门槛：TTS 播放时跑 VAD 只为检测真人插话。喇叭里 AI 自己的回声 rms 也能过 _vadStartRms，
+  // 会被误判成用户起句→自己打断自己并把回声上行进 ASR。播报中起句改用此更高阈，只有凑近手机的真人声才触发。
+  static const int _bargeInRms = 1700;
   static const int _silenceMs = 2000;    // 开始说话后连续静音 2s 即自动收束
   // 起句防噪：要求连续人声累计时长达标才起句（单帧 rms 尖峰的环境噪音不起句/不打断播报）。
   static const int _vadStartMs = 250;    // 连续过阈累计 ≥250ms 才视为真人起句
   int _voiceRunMs = 0;                   // 连续过阈累计时长（不过阈即清零）
+  int _echoPeak = 0;                      // 诊断：最近一次播报期间麦克风实测峰值 rms
   // 起句预缓冲（pre-roll）：起句前攒最近音频，起句时连同预缓冲一起上行，保住开头一两个字。
   final List<Uint8List> _preRoll = [];
   int _preRollMs = 0;
@@ -440,10 +444,14 @@ class IotDeviceClient {
   void _vad(Uint8List chunk) {
     final rms = _rms(chunk);
     final chunkMs = (chunk.length ~/ 2) * 1000 ~/ 16000;
+    if (_playing) _echoPeak = _echoPeak > rms ? _echoPeak : rms; // 诊断：播报期麦克风峰值（定 _bargeInRms 用）
     final voiced = rms >= _vadStartRms;
+    // 起句门槛：播报中（_playing）用更高的 _bargeInRms 防 AI 自身回声误触发打断；非播报时用常规阈。
+    final startRms = _playing ? _bargeInRms : _vadStartRms;
+    final startVoiced = rms >= startRms;
     // 连续人声累计：过阈累加，不过阈清零。起句/播报中打断都要求累计达 _vadStartMs，
     // 滤掉单帧环境噪音尖峰（拍桌/碰麦/瞬时杂音）误判成说话。
-    _voiceRunMs = voiced ? _voiceRunMs + chunkMs : 0;
+    _voiceRunMs = startVoiced ? _voiceRunMs + chunkMs : 0;
     if (_voiceRunMs >= _vadStartMs) _lastVoiceActiveMs = DateTime.now().millisecondsSinceEpoch;
     if (!_inUtterance) {
       // 起句前：把音频攒进预缓冲（保留最近 _preRollMaxMs），起句时连同预缓冲上行，
