@@ -62,6 +62,7 @@ extension IotPlayback on IotDeviceClient {
 
   Future<void> _playSegment(Uint8List pcm) async {
     if (_disposed || pcm.isEmpty || _interrupted) return;
+    _setCallMode(true);
     _hlClearTimer?.cancel(); // 新段开播：取消上一段播完排的清高亮兜底
     await _refreshOutputRate();
     final rate = outputRate;
@@ -117,6 +118,7 @@ extension IotPlayback on IotDeviceClient {
       if (_pendingSegs <= 0) {
         _playing = false;
         speaking = false;
+        _setCallMode(false);
         debugPrint('[ECHOPK] micPeakDuringPlay=$_echoPeak bargeInRms=${IotDeviceClient._bargeInRms}');
         _echoPeak = 0;
         _notify();

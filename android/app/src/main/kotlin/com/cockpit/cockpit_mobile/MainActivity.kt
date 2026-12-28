@@ -2,6 +2,7 @@ package com.cockpit.cockpit_mobile
 
 import android.content.Intent
 import android.app.Activity
+import android.media.AudioManager
 import android.provider.OpenableColumns
 import android.net.Uri
 import android.net.VpnService
@@ -94,6 +95,11 @@ class MainActivity : FlutterActivity() {
                 "tailnetIPs" -> result.success(emptyList<String>())
                 "startForward" -> result.error("not_ready", "tsnet runs in :vpn process; forward not wired yet", null)
                 "stopForward" -> result.success(true)
+                "setCallMode" -> {
+                    val on = call.argument<Boolean>("on") ?: false
+                    setCallAudioMode(on)
+                    result.success(true)
+                }
                 "pickFile" -> {
                     if (pendingFileResult != null) {
                         result.error("busy", "上一次选择未完成", null)
@@ -593,6 +599,22 @@ class MainActivity : FlutterActivity() {
         } catch (e: Exception) {
             res?.error("vpn_start", e.message, null)
         }
+    }
+
+    // AI 播报期间切到通话模式：让系统 AEC 拿到播放参考、把喇叭里 AI 自身声从麦克风抹掉，防自录自。
+    // 仍强制外放（MODE_IN_COMMUNICATION 默认会走听筒小声，setSpeakerphoneOn 保住扬声器外放）。
+    @Suppress("DEPRECATION")
+    private fun setCallAudioMode(on: Boolean) {
+        try {
+            val am = getSystemService(AudioManager::class.java) ?: return
+            if (on) {
+                am.mode = AudioManager.MODE_IN_COMMUNICATION
+                am.isSpeakerphoneOn = true
+            } else {
+                am.mode = AudioManager.MODE_NORMAL
+                am.isSpeakerphoneOn = false
+            }
+        } catch (_: Exception) {}
     }
 
     private fun stopVpn() {

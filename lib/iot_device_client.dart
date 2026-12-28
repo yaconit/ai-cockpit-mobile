@@ -137,6 +137,14 @@ class IotDeviceClient {
   static const int _vadStartMs = 250;    // 连续过阈累计 ≥250ms 才视为真人起句
   int _voiceRunMs = 0;                   // 连续过阈累计时长（不过阈即清零）
   int _echoPeak = 0;                      // 诊断：最近一次播报期间麦克风实测峰值 rms
+
+  // 切原生通话模式：播报中=true（系统 AEC 消回音、保外放），播完=false。走 tsnet 原生通道。
+  static const MethodChannel _audioChannel = MethodChannel('com.cockpit/cockpit/tsnet');
+  void _setCallMode(bool on) {
+    try {
+      _audioChannel.invokeMethod('setCallMode', {'on': on});
+    } catch (_) {}
+  }
   // 起句预缓冲（pre-roll）：起句前攒最近音频，起句时连同预缓冲一起上行，保住开头一两个字。
   final List<Uint8List> _preRoll = [];
   int _preRollMs = 0;
