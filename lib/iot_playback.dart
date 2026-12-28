@@ -68,6 +68,7 @@ extension IotPlayback on IotDeviceClient {
     _pendingSegs++;
     _playing = true;
     speaking = true;
+    _lastPlayActiveMs = DateTime.now().millisecondsSinceEpoch;
     // 本段语音开播：从配对队列取队首，高亮对应字幕句（读到哪句高亮哪句）。
     ChatItem? curItem;
     int curIdx = -1;
@@ -114,6 +115,7 @@ extension IotPlayback on IotDeviceClient {
       // 不在单段播完时清高亮：段间有空窗时 _pendingSegs 会短暂归 0，清高亮会致「第二句高亮消失」。
       // 高亮持续到下一段开播自然覆盖（连续移动）；本轮结束由 reply_end 帧统一清。
       _pendingSegs--;
+      _lastPlayActiveMs = DateTime.now().millisecondsSinceEpoch;
       if (_pendingSegs <= 0) {
         _playing = false;
         speaking = false;
