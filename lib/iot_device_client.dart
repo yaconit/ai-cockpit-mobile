@@ -148,14 +148,6 @@ class IotDeviceClient {
   int _lastVoiceActiveMs = 0;
   // 回声自录防护：TTS 播放期间（含尾帧后 1.5s）丢弃麦克风数据，不上传不参与 VAD。
   bool _playing = false;
-  // 播报拖尾保护：段与段之间有空窗、每段播完 _playing 会短暂归零，这段时间喇叭里 AI 尾音
-  // 仍会被麦回采。记录最近一次播报活动时刻，此后 _echoHoldMs 内麦只跑 VAD（允许真人插话打断）
-  // 但不把 chunk 上行 ASR。
-  int _lastPlayActiveMs = 0;
-  static const int _echoHoldMs = 1200;
-  bool get _echoHoldActive =>
-      _lastPlayActiveMs > 0 &&
-      DateTime.now().millisecondsSinceEpoch - _lastPlayActiveMs < _echoHoldMs;
   /// 当前是否正在说一句（含长按单次说话中）。
   bool get inUtterance => _inUtterance;
   /// 单次说话（长按）手动采集：true 时 stream 直接上行不走 VAD 自动收束。
@@ -325,9 +317,11 @@ class IotDeviceClient {
     }
     _recSub = stream.listen((chunk) {
       if (!recording || !sessionActive) return;
-      if (_playing || _echoHoldActive) {
-        // TTS 播报中（含段间空窗/播完尾音拖尾）：直接丢弃麦克风数据，不跑 VAD 也不上行。
-        // 播报期间跑 VAD 会把喇叭里 AI 自己的声音误判成用户起句，撤销拦门后 AI 语音被回采进 ASR（自录自）。
+      if (_playing) {
+        // TTS 播报中：仍跑 VAD 检测用户起句（真人声 rms 过阈→_vad 内 stopSpeaking 打断播报），
+        // 但不把 chunk 上行（防喇叭里 AI 播报声被麦克风回采进 ASR）。起句后 _playing 转 false，
+        // 后续 chunk 走正常路径上行。
+        _vad(chunk);
         return;
       }
       if (_manualCapture) {
