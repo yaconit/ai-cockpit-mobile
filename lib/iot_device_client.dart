@@ -387,8 +387,8 @@ class IotDeviceClient {
       _send({'t': 'talk_start', 'wake': '', 'sid': _subscribedSessionId});
       _inUtterance = true;
       _newBubblePending = true;
-      _resetForNewTurn();
       _abortPrevTts();
+      _resetForNewTurn();
       _notify();
     }
   }
@@ -473,8 +473,8 @@ class IotDeviceClient {
         _send({'t': 'talk_start', 'wake': '', 'sid': _subscribedSessionId});
         _inUtterance = true;
         _newBubblePending = true;
-        _resetForNewTurn();
         _abortPrevTts();
+        _resetForNewTurn();
         _silenceAccumMs = 0;
         _notify();
         // 先上行预缓冲（含起句前开头语音），再上行当前 chunk。
@@ -757,8 +757,8 @@ class IotDeviceClient {
     // 用户主动发文字必独立成气泡：先置 pending 再 append，否则上一条也是 user 气泡时会被并进上一条。
     _newBubblePending = true;
     _appendText(t, isUser: true);
-    _resetForNewTurn();
     _abortPrevTts();
+    _resetForNewTurn();
     _sentQueue.add((_normText(t), DateTime.now().millisecondsSinceEpoch));
     if (_sentQueue.length > 20) _sentQueue.removeAt(0);
     _notify();
