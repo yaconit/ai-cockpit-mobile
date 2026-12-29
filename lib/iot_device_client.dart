@@ -148,6 +148,11 @@ class IotDeviceClient {
   int _lastVoiceActiveMs = 0;
   // 回声自录防护：TTS 播放期间（含尾帧后 1.5s）丢弃麦克风数据，不上传不参与 VAD。
   bool _playing = false;
+
+  /// 播报拖尾静默截止时刻（毫秒）：每段 TTS 播完置 now+窗口，窗口内麦克风 chunk 一律丢弃
+  /// （不跑 VAD、不上行），专治段间空窗里喇叭余音/房间混响被回采误判起句。仅 TTS 播报路径设。
+  int _echoHoldUntilMs = 0;
+  bool get _echoHoldActive => DateTime.now().millisecondsSinceEpoch < _echoHoldUntilMs;
   /// 当前是否正在说一句（含长按单次说话中）。
   bool get inUtterance => _inUtterance;
   /// 单次说话（长按）手动采集：true 时 stream 直接上行不走 VAD 自动收束。
@@ -180,9 +185,16 @@ class IotDeviceClient {
 
   void _abortPrevTts() {
     final cb = onAbortPrevTts;
-    if (cb == null) return;
+    final t0 = DateTime.now().millisecondsSinceEpoch;
+    debugPrint('[SEQ] abortTts CALL t=$t0 gen=$_playGen turnAborted=$_turnAborted');
+    if (cb == null) { debugPrint('[SEQ] abortTts NO-CB t=$t0'); return; }
     unawaited(() async {
-      try { await cb(); } catch (_) {}
+      try {
+        await cb();
+        debugPrint('[SEQ] abortTts DONE t=${DateTime.now().millisecondsSinceEpoch} dt=${DateTime.now().millisecondsSinceEpoch - t0}ms');
+      } catch (e) {
+        debugPrint('[SEQ] abortTts ERR t=${DateTime.now().millisecondsSinceEpoch} err=$e');
+      }
     }());
   }
 
@@ -328,6 +340,10 @@ class IotDeviceClient {
     }
     _recSub = stream.listen((chunk) {
       if (!recording || !sessionActive) return;
+      if (_echoHoldActive) {
+        // 段间空窗拖尾静默：刚播完一段、喇叭余音未散，这几百毫秒 chunk 全丢（不跑 VAD、不上行）。
+        return;
+      }
       if (_playing) {
         // TTS 播报中：仍跑 VAD 检测用户起句（真人声 rms 过阈→_vad 内 stopSpeaking 打断播报），
         // 但不把 chunk 上行（防喇叭里 AI 播报声被麦克风回采进 ASR）。起句后 _playing 转 false，
@@ -641,6 +657,7 @@ class IotDeviceClient {
 
   void _resetForNewTurn() {
     _playGen++;
+    debugPrint('[SEQ] RESET t=${DateTime.now().millisecondsSinceEpoch} newGen=$_playGen');
     _turnAborted = true; // 发新消息=新轮边界：压制旧轮一切在途 speak_text/PCM，直到新轮 reply_start 解除。
     _sentenceQueue.clear();
     _segFlushTimer?.cancel();

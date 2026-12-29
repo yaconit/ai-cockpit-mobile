@@ -114,6 +114,8 @@ extension IotPlayback on IotDeviceClient {
       // 不在单段播完时清高亮：段间有空窗时 _pendingSegs 会短暂归 0，清高亮会致「第二句高亮消失」。
       // 高亮持续到下一段开播自然覆盖（连续移动）；本轮结束由 reply_end 帧统一清。
       _pendingSegs--;
+      // 每段 TTS 播完：设拖尾静默窗口，吃掉段间空窗的喇叭余音/混响回采（防误判起句串音）。
+      _echoHoldUntilMs = DateTime.now().millisecondsSinceEpoch + 450;
       if (_pendingSegs <= 0) {
         _playing = false;
         speaking = false;
