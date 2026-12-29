@@ -356,6 +356,10 @@ class DevicePageState extends State<DevicePage>
       _lastRunStatus = run;
     });
     _client = c;
+    c.onAbortPrevTts = () async {
+      final api = _api ?? _mkApi();
+      if (api.configured) await api.stopTts();
+    };
     c.ttsMuted = _ttsMuted;
     _applyMute();
     // chatItems 是 main 持有的共享引用，重建不丢。loadHistory 已改合并(不 clear)，

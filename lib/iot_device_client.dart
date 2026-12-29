@@ -175,6 +175,17 @@ class IotDeviceClient {
   Stream<IotDeviceClient> get changes => _stateCtl.stream;
   void _notify() { if (_disposed) return; _stateCtl.add(this); }
 
+  /// 发新消息时通知网关停掉上一轮还在合成的语音播报（不中止推理）。由界面注入 stopTts。
+  Future<void> Function()? onAbortPrevTts;
+
+  void _abortPrevTts() {
+    final cb = onAbortPrevTts;
+    if (cb == null) return;
+    unawaited(() async {
+      try { await cb(); } catch (_) {}
+    }());
+  }
+
   String get wsUrl => buildDeviceWsUrl(host: host, port: port, id: deviceId, token: token);
 
   // 重连退避：1/2/4/8/16/30s 封顶。
@@ -377,6 +388,7 @@ class IotDeviceClient {
       _inUtterance = true;
       _newBubblePending = true;
       _resetForNewTurn();
+      _abortPrevTts();
       _notify();
     }
   }
@@ -462,6 +474,7 @@ class IotDeviceClient {
         _inUtterance = true;
         _newBubblePending = true;
         _resetForNewTurn();
+        _abortPrevTts();
         _silenceAccumMs = 0;
         _notify();
         // 先上行预缓冲（含起句前开头语音），再上行当前 chunk。
@@ -745,6 +758,7 @@ class IotDeviceClient {
     _newBubblePending = true;
     _appendText(t, isUser: true);
     _resetForNewTurn();
+    _abortPrevTts();
     _sentQueue.add((_normText(t), DateTime.now().millisecondsSinceEpoch));
     if (_sentQueue.length > 20) _sentQueue.removeAt(0);
     _notify();
