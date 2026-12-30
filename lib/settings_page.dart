@@ -223,6 +223,7 @@ class _GatewayManagePageState extends State<_GatewayManagePage> {
     await st.switchGateway(p);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已切到 ${p.label}')));
+    widget.onChanged();
     Navigator.pop(context);
   }
 
