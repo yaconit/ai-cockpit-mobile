@@ -13,7 +13,6 @@ import 'list_api.dart';
 import 'main.dart';
 import 'toast_center.dart';
 import 'gateway_profiles.dart';
-import 'settings_page.dart';
 import 'theme_colors.dart';
 
 /// 底部「会话」栏目：当前激活项目下最近的 agent + group 会话混排（对齐 PC 端 sessions 页签）。
@@ -48,6 +47,10 @@ class SessionListPageState extends State<SessionListPage> {
   String _currentProject = '';
   // 当前生效网关名（标题区项目名后面显示，点选切换）。
   String _currentGateway = '';
+  // 当前生效网关 key（顶部网关标签高亮用）。
+  String _curGatewayKey = '';
+  // 全部已保存网关档案（顶部标签直接点选切换）。
+  List<GatewayProfile> _gatewayList = const [];
 
   @override
   void initState() {
@@ -66,16 +69,32 @@ class SessionListPageState extends State<SessionListPage> {
 
   Future<void> refresh() => _load();
 
-  // 当前生效网关 label：按 sp 里当前 host:port 匹配档案（与设置页 curKey 同口径）。
-  Future<String> _currentGatewayLabel() async {
+  // 加载全部网关档案 + 当前生效 key（与设置页 curKey 同口径：优先 host:port）。
+  Future<void> _loadGateways() async {
     final sp = await SharedPreferences.getInstance();
     final curHost = sp.getString('host') ?? '';
     final curPort = sp.getString('port') ?? '';
-    if (curHost.isEmpty) return '';
-    final cur = '$curHost:$curPort';
+    final cur = curHost.isNotEmpty ? '$curHost:$curPort' : (sp.getString('id') ?? '');
     final list = await GatewayProfiles().load();
-    final hit = list.where((e) => e.key == cur).toList();
-    return hit.isEmpty ? '' : hit.first.label;
+    if (!mounted) return;
+    setState(() {
+      _gatewayList = list;
+      _curGatewayKey = cur;
+    });
+  }
+
+  // 顶部标签直接点选切换网关：同一台不响应；切完重载会话/项目。
+  Future<void> _switchGatewayTap(GatewayProfile p) async {
+    if (p.key == _curGatewayKey) return;
+    final st = widget.host?.call();
+    if (st == null) {
+      if (mounted) showCenterToast(context, '切换失败：连接层未就绪');
+      return;
+    }
+    await st.switchGateway(p);
+    if (!mounted) return;
+    showCenterToast(context, '已切到 ${p.label}');
+    _load();
   }
 
   Future<void> _load() async {
@@ -113,8 +132,8 @@ class SessionListPageState extends State<SessionListPage> {
         final pn = await api.currentProjectName();
         if (mounted) _currentProject = pn;
       } catch (_) {}
-      // 当前生效网关名（标题区显示，与项目同款）。按 sp 当前 host:port 匹配档案 label。
-      try { _currentGateway = await _currentGatewayLabel(); } catch (_) {}
+      // 全部网关档案 + 当前生效 key（顶部标签直接点选切换）。
+      try { await _loadGateways(); } catch (_) {}
       debugPrint('[LIST] agents=${tA - t1}ms sessions=${tS - tA}ms groups=${tG - tS}ms total +${tG - t0}ms');
       _groupById = {for (final g in groups) g.id: g};
       // 按载体去重：agent 按 agentId、group 按 groupId，只留最近一条（已 updated_at 倒序，留首个）。
@@ -244,26 +263,54 @@ class SessionListPageState extends State<SessionListPage> {
                     ),
                   ],
                   const SizedBox(width: 8),
+                  // 网关：多台时直接点选切换（来回点），当前高亮；单台只显示名字不可点。
                   Flexible(
-                    child: InkWell(
-                      onTap: () async {
-                        final switched = await openGatewayManage(context, () => widget.host?.call());
-                        if (switched && mounted) _load();
-                      },
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              '· ${_currentGateway.isEmpty ? '网关' : _currentGateway}',
-                              style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13, color: Colors.grey.shade500),
-                              overflow: TextOverflow.ellipsis,
+                    child: _gatewayList.length <= 1
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  '· ${_gatewayList.isEmpty ? '网关' : _gatewayList.first.label}',
+                                  style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13, color: Colors.grey.shade500),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          )
+                        : SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.hub_outlined, size: 15, color: Colors.grey),
+                                const SizedBox(width: 4),
+                                for (final p in _gatewayList)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 6),
+                                    child: InkWell(
+                                      onTap: () => _switchGatewayTap(p),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: p.key == _curGatewayKey ? kSeed.withValues(alpha: 0.18) : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(6),
+                                          border: Border.all(color: p.key == _curGatewayKey ? kSeed : Colors.grey.shade400),
+                                        ),
+                                        child: Text(
+                                          p.label,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: p.key == _curGatewayKey ? FontWeight.w600 : FontWeight.w500,
+                                            color: p.key == _curGatewayKey ? kSeed : Colors.grey.shade500,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
-                          const Icon(Icons.expand_more, size: 16, color: Colors.grey),
-                        ],
-                      ),
-                    ),
                   ),
                 ],
               ),

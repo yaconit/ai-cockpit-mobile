@@ -28,6 +28,7 @@ class SettingsPage extends StatelessWidget {
       body: ListView(
         children: [
           _tile(context, Icons.qr_code_scanner, '扫码绑定', '扫描配网码连接网关', () => chat()?.openScan()),
+          _tile(context, Icons.swap_horiz, '网关管理', '编辑已存网关（改名/删除）', () => openGatewayManage(context, () => chat())),
           _tile(context, Icons.hub_outlined, '隧道管理', '查看/重连外网隧道', () => chat()?.openTunnel()),
           _MutedTile(chat: chat),
           _FabTile(chat: chat),
