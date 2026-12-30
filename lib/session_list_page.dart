@@ -11,6 +11,7 @@ import 'conn_diag.dart';
 import 'device_bubbles.dart';
 import 'list_api.dart';
 import 'main.dart';
+import 'settings_page.dart';
 import 'theme_colors.dart';
 
 /// 底部「会话」栏目：当前激活项目下最近的 agent + group 会话混排（对齐 PC 端 sessions 页签）。
@@ -224,6 +225,21 @@ class SessionListPageState extends State<SessionListPage> {
                       ),
                     ),
                   ],
+                  const SizedBox(width: 8),
+                  InkWell(
+                    onTap: () => openGatewayManage(context, () => widget.host?.call()),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.swap_horiz, size: 16, color: Colors.grey),
+                          SizedBox(width: 2),
+                          Text('网关', style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13, color: Colors.grey)),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
         actions: [

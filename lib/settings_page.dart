@@ -27,7 +27,6 @@ class SettingsPage extends StatelessWidget {
       body: ListView(
         children: [
           _tile(context, Icons.qr_code_scanner, '扫码绑定', '扫描配网码连接网关', () => chat()?.openScan()),
-          _GatewayTile(chat: chat),
           _tile(context, Icons.hub_outlined, '隧道管理', '查看/重连外网隧道', () => chat()?.openTunnel()),
           _MutedTile(chat: chat),
           _FabTile(chat: chat),
@@ -142,97 +141,41 @@ class _SimTileState extends State<_SimTile> {
 
 // 项目入口已删（会话页顶部项目名可直接跳转切换项目页）。
 
-// 切换网关：列出已保存的多台网关，点选写回当前生效凭证并重连（同一时刻只连一台）。
-class _GatewayTile extends StatefulWidget {
-  const _GatewayTile({required this.chat});
-  final DevicePageState? Function() chat;
-  @override
-  State<_GatewayTile> createState() => _GatewayTileState();
+/// 对外打开「切换网关」管理页（会话列表顶部项目名后面调用）。独立加载当前档案列表与当前匹配键。
+Future<void> openGatewayManage(BuildContext context, DevicePageState? Function() chat) async {
+  var list = await GatewayProfiles().load();
+  final sp = await SharedPreferences.getInstance();
+  final stor = const FlutterSecureStorage(aOptions: AndroidOptions(encryptedSharedPreferences: true));
+  String tgw = '';
+  try { tgw = await stor.read(key: 'ckmob_self_gateway_addr') ?? ''; } catch (_) {}
+  final curHost = sp.getString('host') ?? '';
+  final curPort = sp.getString('port') ?? '';
+  final cur = curHost.isNotEmpty ? '$curHost:$curPort' : (sp.getString('id') ?? '');
+  if (list.isEmpty && curHost.isNotEmpty && (sp.getString('token') ?? '').isNotEmpty) {
+    try {
+      final prof = await captureActiveProfile();
+      await GatewayProfiles().upsert(prof);
+      list = await GatewayProfiles().load();
+    } catch (_) {}
+  }
+  if (list.any((e) => e.deviceId.isNotEmpty && e.key == e.deviceId)) {
+    final gp = GatewayProfiles();
+    for (final e in list.where((e) => e.deviceId.isNotEmpty && e.key == e.deviceId).toList()) {
+      await gp.remove(e.key);
+    }
+    list = await gp.load();
+  }
+  if (!context.mounted) return;
+  await Navigator.of(context).push<void>(MaterialPageRoute(
+    builder: (_) => _GatewayManagePage(
+      list: list,
+      curKey: cur,
+      chat: chat,
+      onChanged: () {},
+    ),
+  ));
 }
 
-class _GatewayTileState extends State<_GatewayTile> {
-  List<GatewayProfile> _list = const [];
-  String _curKey = '';
-  bool _loaded = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _refresh();
-  }
-
-  Future<void> _refresh() async {
-    var list = await GatewayProfiles().load();
-    final sp = await SharedPreferences.getInstance();
-    final stor = const FlutterSecureStorage(aOptions: AndroidOptions(encryptedSharedPreferences: true));
-    String tgw = '';
-    try { tgw = await stor.read(key: 'ckmob_self_gateway_addr') ?? ''; } catch (_) {}
-    final curHost = sp.getString('host') ?? '';
-    final curPort = sp.getString('port') ?? '';
-    // 当前匹配键与档案 key 同口径：优先 host:port。
-    final cur = curHost.isNotEmpty ? '$curHost:$curPort' : (sp.getString('id') ?? '');
-    // 兑底：档案库为空但当前已配好网关（启动补录可能未跑完），当场快照补录一份，不致「无可切换」。
-    if (list.isEmpty && curHost.isNotEmpty && (sp.getString('token') ?? '').isNotEmpty) {
-      try {
-        final prof = await captureActiveProfile();
-        await GatewayProfiles().upsert(prof);
-        list = await GatewayProfiles().load();
-      } catch (_) {}
-    }
-    // 一次性清理旧格式孤儿：早期以 deviceId(手机名) 为 key 存的那条（新口径下不会再命中），删掉避免重复显示。
-    if (list.any((e) => e.deviceId.isNotEmpty && e.key == e.deviceId)) {
-      final gp = GatewayProfiles();
-      for (final e in list.where((e) => e.deviceId.isNotEmpty && e.key == e.deviceId).toList()) {
-        await gp.remove(e.key);
-      }
-      list = await gp.load();
-    }
-    if (!mounted) return;
-    setState(() {
-      _list = list;
-      _curKey = cur;
-      _loaded = true;
-    });
-  }
-
-  String _sub() {
-    if (!_loaded) return '加载中…';
-    if (_list.isEmpty) return '还没有第二台，扫码配网后自动记录';
-    final hit = _list.where((e) => e.key == _curKey).toList();
-    return hit.isEmpty ? '当前：未匹配到档案' : '当前：${hit.first.label}（共 ${_list.length} 台）';
-  }
-
-  Future<void> _openManage() async {
-    await _refresh();
-    if (!mounted) return;
-    // 切网关与列表维护全在新页内完成；本页只在路由动画结束后重建，避免路由切换中刷本页。
-    await Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (_) => _GatewayManagePage(
-        list: _list,
-        curKey: _curKey,
-        chat: widget.chat,
-        onChanged: () {
-          if (!mounted) return;
-          WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _refresh(); });
-        },
-      ),
-    ));
-    if (!mounted) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _refresh(); });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = Theme.of(context).colorScheme.onSurface;
-    return ListTile(
-      leading: const Icon(Icons.swap_horiz, color: kSeed),
-      title: Text('切换网关', style: TextStyle(fontSize: 15, color: fg)),
-      subtitle: Text(_sub(), style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
-      trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-      onTap: _openManage,
-    );
-  }
-}
 
 class _GatewayManagePage extends StatefulWidget {
   const _GatewayManagePage({required this.list, required this.curKey, required this.chat, required this.onChanged});
