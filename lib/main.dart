@@ -305,6 +305,9 @@ class DevicePageState extends State<DevicePage>
     debugPrint('[NETSW] _connect fwd=$fwd reqHost=$reqHost:$reqPort');
     _liveHost = fwd?.$1 ?? reqHost;
     _livePort = fwd?.$2 ?? reqPort;
+    // 连接地址已切到新网关：刷新缓存的 api（_api），否则 publicApiLive() 仍返回旧连接、
+    // 会话列表刷新读到上一台网关数据（切换慢一拍）。必须在 onConnected 之前置。
+    _api = _mkApi();
     // 隧道/连接就绪：通知壳层刷新会话列表。会话页 initState 太早（隧道未连上）会误报「尚未配网」，
     // 连上后必须主动刷一次，否则停在误报页不自动恢复。
     widget.onConnected?.call();
