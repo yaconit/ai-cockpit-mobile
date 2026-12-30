@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'toast_center.dart';
 
 /// 扫码页：扫二维码，命中指定 scheme 即返回该字符串。
 /// [accept] 决定接受哪种码：
@@ -67,12 +68,12 @@ class _ScanPageState extends State<ScanPage> {
     if (!mounted) return;
     final code = (cap != null && cap.barcodes.isNotEmpty) ? (cap.barcodes.first.rawValue ?? '') : '';
     if (code.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('图片中未识别到二维码')));
+      showCenterToast(context, '图片中未识别到二维码');
       return;
     }
     final ok = widget.accept != null ? widget.accept!(code) : code.startsWith('cockpit://iot');
     if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('二维码内容不是配网码')));
+      showCenterToast(context, '二维码内容不是配网码');
       return;
     }
     _handled = true;

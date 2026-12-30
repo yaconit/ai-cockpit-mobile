@@ -4,6 +4,7 @@ import 'agent_api.dart';
 import 'conn_diag.dart';
 import 'list_api.dart';
 import 'main.dart';
+import 'toast_center.dart';
 import 'theme_colors.dart';
 import 'top_toast.dart';
 
@@ -64,17 +65,13 @@ class ProjectListPageState extends State<ProjectListPage> {
       // 切换成功后刷新聊天页会话（员工会话跟着切到新项目）。
       await widget.host?.call()?.refreshSession();
       widget.onProjectSwitched?.call();
-      // 切换后直接关闭项目页（不留在项目页）；提示走底部 SnackBar（不挡顶部）。
+      // 切换后直接关闭项目页（不留在项目页）；提示走居中浮层。
       if (mounted) {
+        showCenterToast(context, '已切换到「${p.name}」');
         Navigator.of(context).pop();
       }
-      rootScaffoldMessengerKey.currentState
-        ?..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text('已切换到「${p.name}」')));
     } catch (e) {
-      rootScaffoldMessengerKey.currentState
-        ?..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text('切换失败：$e')));
+      if (mounted) showCenterToast(context, '切换失败：$e');
     }
   }
 

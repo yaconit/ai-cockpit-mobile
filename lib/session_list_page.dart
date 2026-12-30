@@ -11,6 +11,7 @@ import 'conn_diag.dart';
 import 'device_bubbles.dart';
 import 'list_api.dart';
 import 'main.dart';
+import 'toast_center.dart';
 import 'gateway_profiles.dart';
 import 'settings_page.dart';
 import 'theme_colors.dart';
@@ -425,17 +426,17 @@ class SessionListPageState extends State<SessionListPage> {
   Future<void> _deleteSession(RecentSession s) async {
     final api = await resolveListApi(widget.host);
     if (api == null || !api.configured) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('未配置网关，无法删除')));
+      if (mounted) showCenterToast(context, '未配置网关，无法删除');
       return;
     }
     try {
       await api.deleteSession(s.sessionId);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已删除')));
+        showCenterToast(context, '已删除');
         _load();
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('删除失败: $e')));
+      if (mounted) showCenterToast(context, '删除失败: $e');
     }
   }
 

@@ -13,6 +13,7 @@ import 'conn_diag.dart';
 import 'device_bubbles.dart';
 import 'iot_device_client.dart';
 import 'main.dart';
+import 'toast_center.dart';
 import 'theme_colors.dart';
 import 'voice_ptt.dart';
 
@@ -126,7 +127,7 @@ class _GroupChatPageState extends State<GroupChatPage> {
     if (t.isEmpty) return;
     final c = _client;
     if (c == null || !c.online) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('连接未就绪')));
+      showCenterToast(context, '连接未就绪');
       return;
     }
     c.sendGroupText(_gid, t);
@@ -135,7 +136,7 @@ class _GroupChatPageState extends State<GroupChatPage> {
   }
 
   void _snack(String m) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+    if (mounted) showCenterToast(context, m);
   }
 
   // 群语音 PTT（复用单聊状态机）：短按切连续会话，长按录音上行（网关按 cur_group 归属）。

@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'conn_diag.dart';
 import 'gateway_profiles.dart';
 import 'main.dart';
+import 'toast_center.dart';
 import 'theme_mode.dart';
 
 /// 设置页：扫码绑定 / 隧道管理 / 语音播报静音。连接相关动作走聊天页（连接层）上下文。
@@ -68,7 +69,7 @@ class _SimTileState extends State<_SimTile> {
     final st = await Permission.phone.request();
     if (!st.isGranted) {
       if (mounted) setState(() => _loading = false);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('未授予读取电话权限，无法列出 SIM 卡')));
+      if (mounted) showCenterToast(context, '未授予读取电话权限，无法列出 SIM 卡');
       return;
     }
     // AI 发短信需静默发短信权限（CALL_PHONE 已随 Permission.phone 申请）。
@@ -217,12 +218,12 @@ class _GatewayManagePageState extends State<_GatewayManagePage> {
   Future<void> _switchTo(GatewayProfile p) async {
     final st = widget.chat();
     if (st == null) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('切换失败：连接层未就绪')));
+      if (mounted) showCenterToast(context, '切换失败：连接层未就绪');
       return;
     }
     await st.switchGateway(p);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已切到 ${p.label}')));
+    if (mounted) showCenterToast(context, '已切到 ${p.label}');
     widget.onChanged();
     Navigator.pop(context);
   }
