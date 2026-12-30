@@ -142,7 +142,8 @@ class _SimTileState extends State<_SimTile> {
 // 项目入口已删（会话页顶部项目名可直接跳转切换项目页）。
 
 /// 对外打开「切换网关」管理页（会话列表顶部项目名后面调用）。独立加载当前档案列表与当前匹配键。
-Future<void> openGatewayManage(BuildContext context, DevicePageState? Function() chat) async {
+/// 返回 true 表示发生了切换（调用方据此重载会话/项目列表）。
+Future<bool> openGatewayManage(BuildContext context, DevicePageState? Function() chat) async {
   var list = await GatewayProfiles().load();
   final sp = await SharedPreferences.getInstance();
   final stor = const FlutterSecureStorage(aOptions: AndroidOptions(encryptedSharedPreferences: true));
@@ -165,15 +166,17 @@ Future<void> openGatewayManage(BuildContext context, DevicePageState? Function()
     }
     list = await gp.load();
   }
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
+  bool switched = false;
   await Navigator.of(context).push<void>(MaterialPageRoute(
     builder: (_) => _GatewayManagePage(
       list: list,
       curKey: cur,
       chat: chat,
-      onChanged: () {},
+      onChanged: () { switched = true; },
     ),
   ));
+  return switched;
 }
 
 

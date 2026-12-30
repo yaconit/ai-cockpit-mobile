@@ -11,6 +11,7 @@ import 'conn_diag.dart';
 import 'device_bubbles.dart';
 import 'list_api.dart';
 import 'main.dart';
+import 'gateway_profiles.dart';
 import 'settings_page.dart';
 import 'theme_colors.dart';
 
@@ -44,6 +45,8 @@ class SessionListPageState extends State<SessionListPage> {
   bool _allProjects = false;
   // 当前激活项目名（标题区显示，告诉用户当前看的是哪个项目）。
   String _currentProject = '';
+  // 当前生效网关名（标题区项目名后面显示，点选切换）。
+  String _currentGateway = '';
 
   @override
   void initState() {
@@ -61,6 +64,18 @@ class SessionListPageState extends State<SessionListPage> {
   bool _busy = false;
 
   Future<void> refresh() => _load();
+
+  // 当前生效网关 label：按 sp 里当前 host:port 匹配档案（与设置页 curKey 同口径）。
+  Future<String> _currentGatewayLabel() async {
+    final sp = await SharedPreferences.getInstance();
+    final curHost = sp.getString('host') ?? '';
+    final curPort = sp.getString('port') ?? '';
+    if (curHost.isEmpty) return '';
+    final cur = '$curHost:$curPort';
+    final list = await GatewayProfiles().load();
+    final hit = list.where((e) => e.key == cur).toList();
+    return hit.isEmpty ? '' : hit.first.label;
+  }
 
   Future<void> _load() async {
     if (_busy) return;
@@ -97,6 +112,8 @@ class SessionListPageState extends State<SessionListPage> {
         final pn = await api.currentProjectName();
         if (mounted) _currentProject = pn;
       } catch (_) {}
+      // 当前生效网关名（标题区显示，与项目同款）。按 sp 当前 host:port 匹配档案 label。
+      try { _currentGateway = await _currentGatewayLabel(); } catch (_) {}
       debugPrint('[LIST] agents=${tA - t1}ms sessions=${tS - tA}ms groups=${tG - tS}ms total +${tG - t0}ms');
       _groupById = {for (final g in groups) g.id: g};
       // 按载体去重：agent 按 agentId、group 按 groupId，只留最近一条（已 updated_at 倒序，留首个）。
@@ -226,16 +243,23 @@ class SessionListPageState extends State<SessionListPage> {
                     ),
                   ],
                   const SizedBox(width: 8),
-                  InkWell(
-                    onTap: () => openGatewayManage(context, () => widget.host?.call()),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                  Flexible(
+                    child: InkWell(
+                      onTap: () async {
+                        final switched = await openGatewayManage(context, () => widget.host?.call());
+                        if (switched && mounted) _load();
+                      },
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.swap_horiz, size: 16, color: Colors.grey),
-                          SizedBox(width: 2),
-                          Text('网关', style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13, color: Colors.grey)),
+                          Flexible(
+                            child: Text(
+                              '· ${_currentGateway.isEmpty ? '网关' : _currentGateway}',
+                              style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13, color: Colors.grey.shade500),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const Icon(Icons.expand_more, size: 16, color: Colors.grey),
                         ],
                       ),
                     ),
