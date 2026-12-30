@@ -94,6 +94,8 @@ class SessionListPageState extends State<SessionListPage> {
     await st.switchGateway(p);
     if (!mounted) return;
     showCenterToast(context, '已切到 ${p.label}');
+    // 先置加载态：刷新期间列表区显转圈动画，让主公分清正在加载。
+    setState(() { _loading = true; _err = ''; });
     _load();
   }
 
