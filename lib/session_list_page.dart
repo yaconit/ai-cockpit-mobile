@@ -262,56 +262,6 @@ class SessionListPageState extends State<SessionListPage> {
                       ),
                     ),
                   ],
-                  const SizedBox(width: 8),
-                  // 网关：多台时直接点选切换（来回点），当前高亮；单台只显示名字不可点。
-                  Flexible(
-                    child: _gatewayList.length <= 1
-                        ? Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  '· ${_gatewayList.isEmpty ? '网关' : _gatewayList.first.label}',
-                                  style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13, color: Colors.grey.shade500),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          )
-                        : SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.hub_outlined, size: 15, color: Colors.grey),
-                                const SizedBox(width: 4),
-                                for (final p in _gatewayList)
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 6),
-                                    child: InkWell(
-                                      onTap: () => _switchGatewayTap(p),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                        decoration: BoxDecoration(
-                                          color: p.key == _curGatewayKey ? kSeed.withValues(alpha: 0.18) : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(6),
-                                          border: Border.all(color: p.key == _curGatewayKey ? kSeed : Colors.grey.shade400),
-                                        ),
-                                        child: Text(
-                                          p.label,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: p.key == _curGatewayKey ? FontWeight.w600 : FontWeight.w500,
-                                            color: p.key == _curGatewayKey ? kSeed : Colors.grey.shade500,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                  ),
                 ],
               ),
         actions: [
@@ -325,6 +275,48 @@ class SessionListPageState extends State<SessionListPage> {
           ),
           IconButton(onPressed: _load, icon: const Icon(Icons.refresh), tooltip: '刷新'),
         ],
+        bottom: (_searching || _gatewayList.length <= 1)
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(44),
+                child: Container(
+                  height: 44,
+                  color: Theme.of(context).colorScheme.surface,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  alignment: Alignment.centerLeft,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final p in _gatewayList)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: InkWell(
+                              onTap: () => _switchGatewayTap(p),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: p.key == _curGatewayKey ? kSeed.withValues(alpha: 0.18) : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: p.key == _curGatewayKey ? kSeed : Colors.grey.shade400),
+                                ),
+                                child: Text(
+                                  p.label,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: p.key == _curGatewayKey ? FontWeight.w600 : FontWeight.w500,
+                                    color: p.key == _curGatewayKey ? kSeed : Colors.grey.shade500,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: kSeed))
